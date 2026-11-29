@@ -8,11 +8,14 @@ import { useAuth } from '../auth/AuthContext'
 export function PermissionBanners({
   canDecide,
   forbidden,
+  /** 领域名词（如「推送」/「合并」/「审批」），让提示文案说人话而不是泛称。 */
+  noun = '裁定',
 }: {
   /** 是否具备业务裁定权限。为 false 时才提示「无权限」——不能无条件渲染。 */
   canDecide: boolean
   /** 服务端是否已拒绝过（403）。 */
   forbidden: boolean
+  noun?: string
 }) {
   const { user } = useAuth()
   return (
@@ -22,8 +25,8 @@ export function PermissionBanners({
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          title="当前账号无业务裁定权限"
-          description={`审批/合并/推送属于 maintainer 角色；当前角色为 ${user?.role || '—'}。read 档仍可查看审查结果与报告。`}
+          title={`当前账号无${noun}裁定权限`}
+          description={`${noun}属于 maintainer 角色；当前角色为 ${user?.role || '—'}。read 档仍可查看审查结果与报告。`}
         />
       )}
       {forbidden && (
@@ -31,8 +34,8 @@ export function PermissionBanners({
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          title="请求被拒绝（403）"
-          description="该接口要求 admin 档 + 业务裁定角色（maintainer）。平台 admin 刻意无裁定权，防止平台管理员越权改码。"
+          title={`${noun}请求被拒绝（403）`}
+          description={`该接口要求 admin 档 + 业务裁定角色（maintainer）。平台 admin 刻意无${noun}权，防止平台管理员越权改码。`}
         />
       )}
     </>

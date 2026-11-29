@@ -223,7 +223,7 @@ export default function FixPush() {
         expected_remote_head（head 变更会被拒绝）。
       </Typography.Paragraph>
 
-      <PermissionBanners canDecide={canDecide} forbidden={forbidden} />
+      <PermissionBanners canDecide={canDecide} forbidden={forbidden} noun="推送" />
 
       <Panel style={{ marginBottom: t.space.lg }}>
         <Space orientation="vertical" size={t.space.md} style={{ width: '100%' }}>

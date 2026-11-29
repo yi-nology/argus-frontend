@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { Alert, Button, Descriptions, Space, Spin, Tooltip, Typography } from 'antd'
 import { XMarkdown } from '@ant-design/x-markdown'
 import { ThoughtChain } from '@ant-design/x'
@@ -10,10 +9,11 @@ import {
   SendOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useParams } from '@umijs/max'
-import { api, errMsg, isApiError, subscribeEvents } from '../api/client'
+import { api, errMsg, isApiError } from '../api/client'
 import { EmptyHint, MetaLine, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
+import { useSseRefresh } from '../hooks/useSseRefresh'
 import { fmtTime, kindLabel } from '../constants/vocab'
 import { t } from '../theme/tokens'
 
@@ -56,23 +56,14 @@ export default function TaskDetail() {
   )
   const stages = stagesRes?.stages ?? []
 
-  // SSE 实时：本任务事件（running/finished/stage…）到达后防抖重载详情与阶段。
-  useEffect(() => {
-    if (!taskId) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const stop = subscribeEvents((e) => {
-      if (e.task_id !== taskId) return
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => {
-        void refresh()
-        void refreshStages()
-      }, 800)
-    })
-    return () => {
-      stop()
-      if (timer) clearTimeout(timer)
-    }
-  }, [taskId, refresh, refreshStages])
+  // SSE 实时：本任务事件（running/finished/stage…）到达后去抖重载详情与阶段。
+  useSseRefresh(
+    (e) => e.task_id === taskId,
+    () => {
+      void refresh()
+      void refreshStages()
+    },
+  )
 
   if (err) {
     return (

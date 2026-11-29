@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Bubble, Sender, Prompts } from '@ant-design/x'
-import { XMarkdown } from '@ant-design/x-markdown'
+import ReportMarkdown from '../components/ReportMarkdown'
 import { App, Avatar, Button, Popconfirm, Space, Typography } from 'antd'
 import { UserOutlined } from '@ant-design/icons'
 import { useSearchParams } from '@umijs/max'
@@ -185,7 +185,7 @@ export default function Assistant() {
                 loading: m.role === 'assistant' && !m.content && loading,
                 contentRender: (content: string) =>
                   m.role === 'assistant' ? (
-                    <XMarkdown>{content || ''}</XMarkdown>
+                    <ReportMarkdown>{content || ''}</ReportMarkdown>
                   ) : (
                     <span>{content || ''}</span>
                   ),

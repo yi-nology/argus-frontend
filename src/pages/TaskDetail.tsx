@@ -1,5 +1,5 @@
 import { Alert, Button, Descriptions, Space, Spin, Tooltip, Typography } from 'antd'
-import { XMarkdown } from '@ant-design/x-markdown'
+import ReportMarkdown from '../components/ReportMarkdown'
 import { ThoughtChain } from '@ant-design/x'
 import {
   ArrowLeftOutlined,
@@ -241,7 +241,7 @@ export default function TaskDetail() {
       <Panel className="section" title="审查报告">
         {task.report ? (
           <div className="report-md">
-            <XMarkdown>{task.report}</XMarkdown>
+            <ReportMarkdown>{task.report}</ReportMarkdown>
           </div>
         ) : (
           <EmptyHint description="报告尚未生成。" />

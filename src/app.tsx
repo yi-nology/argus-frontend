@@ -6,6 +6,7 @@ import { AuthProvider } from './auth/AuthContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import { themeFor } from './theme/theme'
 import { useThemeMode } from './theme/useThemeMode'
+import './telemetry' // D8：window 级错误遥测（模块副作用安装监听）
 import './theme/global.css'
 
 /**

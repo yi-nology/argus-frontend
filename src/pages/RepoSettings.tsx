@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, App, Button, Popconfirm, Select, Space, Spin, Tag, Typography } from 'antd'
 import {
   ControlOutlined,
@@ -19,7 +19,6 @@ import ReportTemplateCard from '../components/repo-settings/ReportTemplateCard'
 import { DEFAULTS, toFormState, type FormState } from '../components/repo-settings/types'
 import { useDeepLink } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
-import { useLatestRef } from '../hooks/async'
 import { t } from '../theme/tokens'
 
 /**
@@ -109,8 +108,6 @@ export default function RepoSettings() {
     void runEffect(p, o, r)
     void runRepoInfo(p, o, r)
   }
-  // 深链/回调场景经 ref 取最新 load（load 闭包含最新 coords 默认参）。
-  const loadRef = useLatestRef(load)
 
   const patch = (p: Partial<FormState>) => {
     setState((s) => ({ ...s, ...p }))
@@ -153,32 +150,17 @@ export default function RepoSettings() {
       })
   }, [])
 
-  // 从质量运营/任务详情带 platform/owner/repo 跳转时自动加载；同路由换参数也重跑。
-  // useDeepLink 覆盖「四参齐全」契约；仓库设置另收只带三元组的入口（按仓设置直达），
-  // 下方补一条三元组深链，保持「owner/repo 齐全即加载」的原行为，避免双载。
-  useDeepLink((c) => {
-    setPlatform(c.platform)
-    setOwner(c.owner)
-    setRepo(c.repo)
-    load(c.platform, c.owner, c.repo)
-  })
-
-  const dlKey = params.toString()
-  const lastDlKey = useRef('')
-  useEffect(() => {
-    if (!dlKey || dlKey === lastDlKey.current) return
-    lastDlKey.current = dlKey
-    const q = new URLSearchParams(dlKey)
-    const p = q.get('platform') || ''
-    const o = q.get('owner')
-    const r = q.get('repo')
-    const n = q.get('number')
-    if (!o || !r || (p && n)) return
-    if (p) setPlatform(p)
-    setOwner(o)
-    setRepo(r)
-    void loadRef.current(p || undefined, o, r)
-  }, [dlKey, loadRef])
+  // 从质量运营/任务详情带坐标跳转时自动加载；同路由换参数也重跑。
+  // 仓库域「owner/repo 齐全即加载」：platform 可缺省（回退当前选择），number 忽略。
+  useDeepLink(
+    (c) => {
+      if (c.platform) setPlatform(c.platform)
+      setOwner(c.owner)
+      setRepo(c.repo)
+      load(c.platform || undefined, c.owner, c.repo)
+    },
+    { requireNumber: false, requirePlatform: false },
+  )
 
   const save = async () => {
     setSaving(true)

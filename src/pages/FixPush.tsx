@@ -1,29 +1,6 @@
 import { useState } from 'react'
-import {
-  Alert,
-  App,
-  Button,
-  Col,
-  Descriptions,
-  Input,
-  Popconfirm,
-  Row,
-  Space,
-  Spin,
-  Statistic,
-  Tag,
-  Typography,
-} from 'antd'
-import {
-  AuditOutlined,
-  CheckCircleFilled,
-  CheckCircleOutlined,
-  CloseCircleFilled,
-  ReloadOutlined,
-  SearchOutlined,
-  SendOutlined,
-  WarningOutlined,
-} from '@ant-design/icons'
+import { App, Button, Space, Spin, Typography } from 'antd'
+import { SearchOutlined } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from '@umijs/max'
 import {
   api,
@@ -34,6 +11,9 @@ import {
   type TaskRow,
 } from '../api/client'
 import { Panel } from '../components/Widgets'
+import PushResultCard, { OK_STATUS } from '../components/fix-push/PushResultCard'
+import PushSteps from '../components/fix-push/PushSteps'
+import ReadinessCard from '../components/fix-push/ReadinessCard'
 import RepoPicker, { useConsoleOptions, type Coords } from '../components/RepoPicker'
 import RecentTaskPicker from '../components/RecentTaskPicker'
 import PRPicker from '../components/PRPicker'
@@ -42,20 +22,13 @@ import { scopeQuery, useDeepLink } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 
-/**
- * 推送成功状态词：镜像后端 FixPushConfirmResponse.status 的状态词表
- * （pushed / pr_created / cr_existed），不在此扩展语义。
- */
-const OK_STATUS = new Set(['pushed', 'pr_created', 'cr_existed'])
-
 type PreviewQuery = { platform: string; owner: string; repo: string; number: string }
 
-const STEPS = [
-  { title: '预览就绪态', desc: '只读校验任务、当前 head 与待审批高危票，不写远端。' },
-  { title: '高危审批', desc: 'critical / high 逐票批准（maintainer），缺票不可推送。' },
-  { title: '确认推送', desc: '绑定 expected_remote_head；head 变更后拒绝，可读回对账。' },
-]
-
+/**
+ * 受控推送编排层：预览 → 审批 → 确认三步。
+ * 步骤引导 / 推送结果 / 就绪态三张卡在 components/fix-push/ 下单职责拆分。
+ * 确认是不可撤销写操作：绑定 expected_remote_head，head 变更后端拒绝。
+ */
 export default function FixPush() {
   const { message } = App.useApp()
   const canDecide = useCanDecide()
@@ -192,26 +165,11 @@ export default function FixPush() {
     })
   }
 
-  const approvalsLink = () => `/approvals${scopeQuery(coords, number)}`
-
   const busy = previewing || confirming
   const pickedTask = tasks.find((task) => (task.id || task.task_id) === pickedTaskId)
   const knownTaskId = prev?.task_id || pickedTaskId
   const knownHead = prev?.head_sha || pickedTask?.head_sha
   const confirmable = !!prev?.ready && prev.mode === 'confirm' && !!prev.task_id && !!prev.head_sha
-
-  const checks = prev
-    ? [
-        { ok: !!knownTaskId, label: '任务存在' },
-        { ok: !!knownHead, label: 'head 已绑定' },
-        { ok: prev.mode === 'confirm', label: `推送模式 ${prev.mode || '—'}` },
-        {
-          ok: !!knownTaskId && (prev.pending_approvals ?? 0) === 0,
-          label: `高危审批齐备（${prev.pending_approvals ?? 0} 待批）`,
-        },
-        { ok: prev.ready, label: '后端判定就绪' },
-      ]
-    : []
 
   return (
     <div className="page">
@@ -258,203 +216,25 @@ export default function FixPush() {
         </Space>
       </Panel>
 
-      {!prev && (
-        <Row gutter={[t.space.md, t.space.md]}>
-          {STEPS.map((s, i) => (
-            <Col xs={24} md={8} key={s.title}>
-              <Panel bodyStyle={{ padding: t.space.md }} style={{ height: '100%' }}>
-                <Space align="start" size={t.space.md}>
-                  <span
-                    className="t-xs"
-                    style={{
-                      flex: `0 0 ${t.space.xxl}px`,
-                      width: t.space.xxl,
-                      height: t.space.xxl,
-                      borderRadius: t.radius.xl,
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontWeight: t.weight.semibold,
-                      color: t.color.surface,
-                      background: t.color.accent,
-                    }}
-                  >
-                    {i + 1}
-                  </span>
-                  <div>
-                    <Typography.Text strong>{s.title}</Typography.Text>
-                    <div
-                      className="meta-sm"
-                      style={{ marginTop: t.space.xs, lineHeight: t.line.normal }}
-                    >
-                      {s.desc}
-                    </div>
-                  </div>
-                </Space>
-              </Panel>
-            </Col>
-          ))}
-        </Row>
-      )}
+      {!prev && <PushSteps />}
 
       {result && (
-        <Panel
-          bodyStyle={{ padding: t.space.md }}
-          style={{ marginBottom: t.space.lg }}
-          title={
-            <Space>
-              推送结果
-              <Tag color={OK_STATUS.has(result.status) ? 'success' : 'warning'}>
-                {result.status}
-              </Tag>
-            </Space>
-          }
-          extra={
-            result.task_id && (
-              <Button size="small" onClick={() => nav(`/tasks/${result.task_id}`)}>
-                查看任务
-              </Button>
-            )
-          }
-        >
-          <Space orientation="vertical" size={t.space.sm}>
-            <Typography.Text>{result.message}</Typography.Text>
-            <Typography.Text type="secondary" className="mono meta-sm">
-              task {result.task_id || '—'} · head {(result.head_sha || '').slice(0, 16) || '—'} ·
-              fix_status {result.fix_status || '—'}
-            </Typography.Text>
-          </Space>
-        </Panel>
+        <PushResultCard result={result} onViewTask={(taskId) => nav(`/tasks/${taskId}`)} />
       )}
 
       <Spin spinning={busy}>
         {prev && (
-          <Panel
-            title={
-              <Space>
-                就绪态
-                <Tag color={confirmable ? 'success' : 'warning'}>
-                  {confirmable ? '可推送' : '不可推送'}
-                </Tag>
-                {prev.mode && <Tag>mode: {prev.mode}</Tag>}
-              </Space>
-            }
-            extra={
-              <Space>
-                {knownTaskId && (
-                  <Button size="small" onClick={() => nav(`/tasks/${knownTaskId}`)}>
-                    任务详情
-                  </Button>
-                )}
-                <Button size="small" icon={<ReloadOutlined />} onClick={preview}>
-                  刷新
-                </Button>
-              </Space>
-            }
-          >
-            <Space wrap size={[t.space.sm, t.space.sm]} style={{ marginBottom: t.space.lg }}>
-              {checks.map((c) => (
-                <Tag
-                  key={c.label}
-                  color={c.ok ? 'success' : 'error'}
-                  icon={c.ok ? <CheckCircleFilled /> : <CloseCircleFilled />}
-                >
-                  {c.label}
-                </Tag>
-              ))}
-            </Space>
-
-            <Row gutter={[t.space.xxl, t.space.md]} style={{ marginBottom: t.space.lg }}>
-              <Col xs={12} md={5}>
-                <Statistic
-                  title="待审批高危票"
-                  value={prev.pending_approvals ?? 0}
-                  styles={{
-                    content: { color: prev.pending_approvals ? t.color.attention : undefined },
-                  }}
-                />
-              </Col>
-              <Col xs={24} md={19}>
-                <Descriptions
-                  size="small"
-                  column={{ xs: 1, md: 2 }}
-                  colon={false}
-                  items={[
-                    {
-                      key: 'task',
-                      label: '任务',
-                      children: <span className="mono">{knownTaskId || '—'}</span>,
-                    },
-                    {
-                      key: 'head',
-                      label: 'head',
-                      children: (
-                        <span className="mono">{(knownHead || '').slice(0, 16) || '—'}</span>
-                      ),
-                    },
-                    {
-                      key: 'fix',
-                      label: '修复状态',
-                      children: <Tag>{prev.fix_status || '—'}</Tag>,
-                    },
-                    { key: 'mode', label: '推送模式', children: <Tag>{prev.mode || '—'}</Tag> },
-                  ]}
-                />
-              </Col>
-            </Row>
-
-            <Alert
-              showIcon
-              type={confirmable ? 'success' : 'warning'}
-              icon={confirmable ? <CheckCircleOutlined /> : <WarningOutlined />}
-              title={confirmable ? '审批齐备，可确认推送' : '暂不可确认'}
-              description={prev.message}
-              action={
-                prev.pending_approvals > 0 ? (
-                  <Button
-                    size="small"
-                    icon={<AuditOutlined />}
-                    onClick={() => nav(approvalsLink())}
-                  >
-                    去审批
-                  </Button>
-                ) : undefined
-              }
-            />
-
-            {confirmable && (
-              <div style={{ marginTop: t.space.lg }}>
-                <Row gutter={[t.space.lg, t.space.md]}>
-                  <Col xs={24} md={12}>
-                    <Typography.Text type="secondary">task_id（来自预览，只读）</Typography.Text>
-                    <Input className="mono" readOnly value={prev.task_id} />
-                  </Col>
-                  <Col xs={24} md={12}>
-                    <Typography.Text type="secondary">
-                      expected_remote_head（来自预览，只读）
-                    </Typography.Text>
-                    <Input className="mono" readOnly value={prev.head_sha} />
-                  </Col>
-                </Row>
-                <Space style={{ marginTop: t.space.lg }} wrap>
-                  <Popconfirm
-                    title="确认推送？该操作不可撤销"
-                    description="后端会再次校验审批票与 expected_remote_head；head 变更会拒绝。"
-                    okText="确认推送"
-                    okButtonProps={{ danger: true }}
-                    cancelText="取消"
-                    onConfirm={confirm}
-                  >
-                    <Button danger type="primary" icon={<SendOutlined />} loading={busy}>
-                      确认推送
-                    </Button>
-                  </Popconfirm>
-                  <Typography.Text type="secondary" className="meta-sm">
-                    推送目标为当前 head 对应的修复分支；失败会返回明确状态。
-                  </Typography.Text>
-                </Space>
-              </div>
-            )}
-          </Panel>
+          <ReadinessCard
+            prev={prev}
+            knownTaskId={knownTaskId}
+            knownHead={knownHead}
+            confirmable={confirmable}
+            busy={busy}
+            onRefresh={preview}
+            onViewTask={(taskId) => nav(`/tasks/${taskId}`)}
+            onGoApprovals={() => nav(`/approvals${scopeQuery(coords, number)}`)}
+            onConfirm={confirm}
+          />
         )}
       </Spin>
     </div>

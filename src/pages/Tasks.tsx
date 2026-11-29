@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { App, Button, Form, Input, Segmented, Select, Space, Table, Typography } from 'antd'
 import { PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useNavigate } from '@umijs/max'
-import { api, errMsg, subscribeEvents, type TaskRow } from '../api/client'
+import { api, errMsg, type TaskRow } from '../api/client'
 import { LoadError, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
 import RepoPicker, {
   useConsoleOptions,
@@ -13,6 +13,7 @@ import RecentTaskPicker from '../components/RecentTaskPicker'
 import PRPicker from '../components/PRPicker'
 import { fmtTime, kindLabel, statusLabel } from '../constants/vocab'
 import { useApi } from '../hooks/useApi'
+import { useSseRefresh } from '../hooks/useSseRefresh'
 import { t } from '../theme/tokens'
 
 const EMPTY_COORDS: Coords = { platform: '', owner: '', repo: '' }
@@ -83,20 +84,11 @@ export default function Tasks() {
     { refreshDeps: [status, repoFilter, kindFilter, q], errorFallback: '加载失败' },
   )
 
-  // SSE 实时：任务事件（created/running/finished）到达后防抖刷新列表。
-  // useRequest 的 refresh 恒调最新 service 闭包（含筛选），无需 loadRef。
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const stop = subscribeEvents((e) => {
-      if (!e.type || !e.type.startsWith('task.')) return
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => void refresh(), 800)
-    })
-    return () => {
-      stop()
-      if (timer) clearTimeout(timer)
-    }
-  }, [refresh])
+  // SSE 实时：任务事件（created/running/finished）到达后去抖刷新列表。
+  useSseRefresh(
+    (e) => !!e.type?.startsWith('task.'),
+    () => void refresh(),
+  )
 
   /** 最近任务一键载入：坐标 + PR 号 + 任务类型（kind 按 canonical 词表名反查 IDL 值）。 */
   const pickTask = (t: TaskRow) => {

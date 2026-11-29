@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Argus 审查工作台（Umi 4 + Ant Design 6 + Ant Design X）——受控变更 · AI 问答 · 资格门",
   "scripts": {
-    "dev": "PORT=5177 max dev",
+    "dev": "PORT=5177 UMI_DEV_SERVER_COMPRESS=none max dev",
     "build": "max build",
     "setup": "max setup",
     "postinstall": "max setup",

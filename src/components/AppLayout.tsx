@@ -20,6 +20,7 @@ import {
 import { Outlet, useLocation, useNavigate } from '@umijs/max'
 import { useAuth } from '../auth/AuthContext'
 import { t } from '../theme/tokens'
+import VersionGuard from './VersionGuard'
 import type { PermissionBits } from '../api/client'
 import type { MenuProps } from 'antd'
 
@@ -268,6 +269,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+      <VersionGuard />
     </div>
   )
 }

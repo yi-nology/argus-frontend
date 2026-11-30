@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/yi-nology/argus-frontend:v8.8.3
+          image: ghcr.io/yi-nology/argus-frontend:v9.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80

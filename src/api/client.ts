@@ -412,7 +412,12 @@ async function request<T>(
   }
   const payload = json as { code?: number; data?: unknown; message?: string } | null
   if (!res.ok) {
-    throw new ApiError(res.status, payload?.code, payload?.message || text || res.statusText)
+    // 非 JSON 错误体不能整段进文案：HTML 错误页（代理打偏/网关页）原样进 Alert
+    // 不可读，还把加载失败伪装成页面自身故障。JSON 的 message 优先；纯文本错误
+    // 透出；HTML 落 HTTP 状态码（ApiError 空消息兜底同款）。
+    const raw = text.trim()
+    const msg = payload?.message || (!raw.startsWith('<') ? raw : '') || `HTTP ${res.status}`
+    throw new ApiError(res.status, payload?.code, msg)
   }
   if (payload && typeof payload === 'object' && 'code' in payload && 'data' in payload) {
     if (payload.code !== 0 && payload.code !== 200) {

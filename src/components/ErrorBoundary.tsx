@@ -4,6 +4,7 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Button, Result } from 'antd'
+import { reportClientError } from '../telemetry'
 
 interface Props {
   children: ReactNode
@@ -30,6 +31,12 @@ export default class ErrorBoundary extends Component<Props, State> {
       stack: error.stack,
       componentStack: info.componentStack,
     })
+    // D8 遥测：白屏/渲染失败上报（fire-and-forget）。
+    reportClientError(
+      'boundary',
+      `[${this.props.area || 'unknown'}] ${error.message}`,
+      `${error.stack ?? ''}\n${info.componentStack ?? ''}`,
+    )
   }
 
   render(): ReactNode {

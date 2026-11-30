@@ -21,12 +21,7 @@ import {
   PlusOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
-import {
-  api,
-  errMsg,
-  type PlatformAccountInput,
-  type PlatformAccountView,
-} from '../api/client'
+import { api, errMsg, type PlatformAccountInput, type PlatformAccountView } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { useApi } from '../hooks/useApi'
 import { Panel } from '../components/Widgets'
@@ -268,7 +263,12 @@ export default function PlatformAccounts() {
                     >
                       测试连接
                     </Button>,
-                    <Button key="edit" type="text" icon={<EditOutlined />} onClick={() => openEdit(a)}>
+                    <Button
+                      key="edit"
+                      type="text"
+                      icon={<EditOutlined />}
+                      onClick={() => openEdit(a)}
+                    >
                       编辑
                     </Button>,
                     <Button
@@ -334,7 +334,11 @@ export default function PlatformAccounts() {
               <Select options={PLATFORM_OPTIONS} placeholder="选择 Git 托管平台" />
             </Form.Item>
           )}
-          <Form.Item name="name" label="平台名称" rules={[{ required: true, message: '请填写名称' }]}>
+          <Form.Item
+            name="name"
+            label="平台名称"
+            rules={[{ required: true, message: '请填写名称' }]}
+          >
             <Input placeholder="例如：公司 Gitea、GitHub" />
           </Form.Item>
           <Form.Item name="base_url" label="实例地址">

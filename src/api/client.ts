@@ -582,6 +582,25 @@ export const api = {
       { method: 'DELETE' },
     ),
 
+  // ---- 平台账户（/platforms；v8.11.0 管理面 admin 档，凭据 write-only） ----
+  listPlatformAccounts: () =>
+    request<{ platforms?: PlatformAccountView[]; total?: number }>('/platforms'),
+  createPlatformAccount: (input: PlatformAccountInput) =>
+    request<{ platform?: PlatformAccountView }>('/platforms', { method: 'POST', body: input }),
+  updatePlatformAccount: (key: string, input: PlatformAccountInput) =>
+    request<{ platform?: PlatformAccountView }>(`/platforms/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: input,
+    }),
+  deletePlatformAccount: (key: string) =>
+    request<{ deleted?: boolean; hint?: string }>(`/platforms/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+    }),
+  testPlatformAccount: (key: string) =>
+    request<PlatformAccountTestResult>(`/platforms/${encodeURIComponent(key)}/test`, {
+      method: 'POST',
+    }),
+
   // ---- 意见治理（/findings）：清单 read 档，抑制/恢复 admin 档 ----
   listFindings: (query: {
     platform: string
@@ -639,6 +658,47 @@ export interface RepoSettingRow {
   settings_json?: string
   updated_by?: string
   updated_at?: string
+}
+
+/** 平台账户读侧视图（v8.11.0）：凭据 write-only——只出 has_* 布尔，绝无明文。 */
+export interface PlatformAccountView {
+  key: string
+  name: string
+  type: string
+  base_url?: string
+  token_style?: string
+  skip_tls?: boolean
+  is_default?: boolean
+  has_token?: boolean
+  has_write_token?: boolean
+  has_secret?: boolean
+  last_test_at?: string
+  last_test_result?: string
+  updated_at?: string
+}
+
+/** 平台账户写侧入参：凭据字段留空=保持原值（新建 token 必填）。 */
+export interface PlatformAccountInput {
+  key?: string
+  name: string
+  base_url?: string
+  token?: string
+  write_token?: string
+  secret?: string
+  token_style?: string
+  skip_tls?: boolean
+  is_default?: boolean
+}
+
+/** 连接测试结果（能力面实测）。 */
+export interface PlatformAccountTestResult {
+  connected?: boolean
+  message?: string
+  user_name?: string
+  can_list_repos?: boolean
+  can_read_cr?: boolean
+  can_write_cr?: boolean
+  can_webhook?: boolean
 }
 
 /**

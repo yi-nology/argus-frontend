@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Menu, Tag, Typography, Space, Button, Avatar, Dropdown, Drawer, Grid } from 'antd'
+import { Tag, Typography, Space, Button, Avatar, Dropdown, Drawer, Grid } from 'antd'
 import {
   ControlOutlined,
   DashboardOutlined,
@@ -17,19 +17,19 @@ import {
   AppstoreOutlined,
   MenuOutlined,
 } from '@ant-design/icons'
-import { Outlet, useLocation, useNavigate } from '@umijs/max'
+import { Link, Outlet, useLocation, useNavigate } from '@umijs/max'
 import { useAuth } from '../auth/AuthContext'
 import { t } from '../theme/tokens'
 import VersionGuard from './VersionGuard'
 import type { PermissionBits } from '../api/client'
-import type { MenuProps } from 'antd'
 
 /**
- * 侧栏用固定列 + inline Menu，**不用 Layout.Sider**：
- * antd 的 Sider 会通过 context 把 collapsed 传给 Menu（inlineCollapsed），
- * 一旦 Sider 进入折叠态（响应式/历史会话状态），整个导航会塌成图标且
- * 文字不可见——v8.6.4 曾用 flex 宽度兜底过一次，仍会复发。这里显式
- * inlineCollapsed={false}，从根上没有折叠路径。
+ * 侧栏导航：纯语义 nav + Umi Link，**不依赖 antd Menu**。
+ * antd Menu 的 .ant-menu-title-content 是折叠态样式（width:0/opacity:0）的
+ * 承载层，部分浏览器下整层不可见（图标在、文字消失），v8.6.4 与 v9.0.1 两轮
+ * 折叠兜底均复发——导航是全站骨架，不再赌组件内部测量/折叠路径。这里是
+ * ul/li/Link + token 显式样式：没有宽度测量、没有折叠态、没有 cssinjs 依赖，
+ * 文字可见性只由本文件的样式决定。Link 保留真锚点（中键新开/右键复制）。
  */
 interface NavItem {
   key: string
@@ -87,15 +87,84 @@ const GROUP_LABELS: Record<NavItem['group'], string> = {
   admin: '管理',
 }
 
-/** 当前路径命中的菜单项（/tasks/:id → /tasks；取最长前缀匹配）。 */
-function selectedKey(pathname: string): string {
-  let best = ''
-  for (const n of NAV) {
-    if (pathname === n.key || pathname.startsWith(n.key + '/')) {
-      if (n.key.length > best.length) best = n.key
-    }
-  }
-  return best
+interface NavGroup {
+  group: NavItem['group']
+  items: NavItem[]
+}
+
+/** 侧栏导航清单：分组标题 + Link 列表。当前项按路径最长前缀命中。 */
+function NavList({
+  groups,
+  pathname,
+  onNavigate,
+}: {
+  groups: NavGroup[]
+  pathname: string
+  onNavigate?: () => void
+}) {
+  return (
+    <nav aria-label="全局导航">
+      {groups.map(({ group, items }, gi) => (
+        <div
+          key={group}
+          style={{ borderTop: gi === 0 ? 'none' : `1px solid ${t.color.borderMuted}` }}
+        >
+          <div
+            className="meta-sm"
+            style={{ padding: `${t.space.md}px ${t.space.md}px ${t.space.xs}px` }}
+          >
+            {GROUP_LABELS[group]}
+          </div>
+          <ul style={{ listStyle: 'none', margin: 0, padding: `0 ${t.space.sm}px` }}>
+            {items.map((n) => {
+              const active = pathname === n.key || pathname.startsWith(n.key + '/')
+              return (
+                <li key={n.key}>
+                  <Link
+                    to={n.key}
+                    onClick={onNavigate}
+                    aria-current={active ? 'page' : undefined}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: t.space.sm,
+                      height: 34,
+                      marginBlock: 2,
+                      paddingInline: t.space.sm,
+                      borderRadius: t.radius.md,
+                      fontSize: t.font.md,
+                      lineHeight: 1,
+                      textDecoration: 'none',
+                      fontWeight: active ? t.weight.medium : t.weight.regular,
+                      color: active ? t.color.accent : t.color.textMuted,
+                      background: active ? t.color.accentSubtle : 'transparent',
+                    }}
+                  >
+                    <span
+                      aria-hidden
+                      style={{ display: 'inline-flex', fontSize: t.font.lg, flex: 'none' }}
+                    >
+                      {n.icon}
+                    </span>
+                    <span
+                      style={{
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {n.label}
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  )
 }
 
 export default function AppLayout() {
@@ -116,38 +185,11 @@ export default function AppLayout() {
     return can(n.perm)
   })
 
-  const items: MenuProps['items'] = (['workspace', 'review', 'govern', 'admin'] as const).flatMap(
+  const navGroups: NavGroup[] = (['workspace', 'review', 'govern', 'admin'] as const).flatMap(
     (g) => {
       const group = visible.filter((n) => n.group === g)
-      if (group.length === 0) return []
-      return [
-        { type: 'divider' as const },
-        {
-          type: 'group' as const,
-          label: <span className="meta-sm">{GROUP_LABELS[g]}</span>,
-          key: `grp-${g}`,
-        },
-        ...group.map((n) => ({
-          key: n.key,
-          icon: n.icon,
-          label: n.label,
-          onClick: () => {
-            nav(n.key)
-            setDrawerOpen(false)
-          },
-        })),
-      ]
+      return group.length === 0 ? [] : [{ group: g, items: group }]
     },
-  )
-
-  const menu = (
-    <Menu
-      mode="inline"
-      inlineCollapsed={false}
-      selectedKeys={[selectedKey(loc.pathname)]}
-      items={items}
-      style={{ borderInlineEnd: 'none', background: 'transparent', width: '100%' }}
-    />
   )
 
   const newTaskBtn = (
@@ -249,7 +291,7 @@ export default function AppLayout() {
               paddingTop: t.space.md,
             }}
           >
-            {menu}
+            <NavList groups={navGroups} pathname={loc.pathname} />
             {newTaskBtn}
           </aside>
         )}
@@ -261,7 +303,13 @@ export default function AppLayout() {
           size={260}
           styles={{ body: { padding: 0, background: t.color.surface } }}
         >
-          <div style={{ paddingTop: t.space.md }}>{menu}</div>
+          <div style={{ paddingTop: t.space.md }}>
+            <NavList
+              groups={navGroups}
+              pathname={loc.pathname}
+              onNavigate={() => setDrawerOpen(false)}
+            />
+          </div>
           {newTaskBtn}
         </Drawer>
 

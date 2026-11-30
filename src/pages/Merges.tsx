@@ -8,7 +8,14 @@ import {
   SyncOutlined,
 } from '@ant-design/icons'
 import { useSearchParams } from '@umijs/max'
-import { api, errMsg, isApiError, type MergeEligibility, type TaskRow } from '../api/client'
+import {
+  api,
+  defaultPlatform,
+  errMsg,
+  isApiError,
+  type MergeEligibility,
+  type TaskRow,
+} from '../api/client'
 import { Panel } from '../components/Widgets'
 import RepoPicker, { useConsoleOptions, type Coords } from '../components/RepoPicker'
 import RecentTaskPicker from '../components/RecentTaskPicker'
@@ -24,7 +31,7 @@ export default function Merges() {
   const [params] = useSearchParams()
   const opts = useConsoleOptions()
   const [coords, setCoords] = useState<Coords>({
-    platform: params.get('platform') || opts?.platforms?.[0] || '',
+    platform: params.get('platform') || defaultPlatform(opts),
     owner: params.get('owner') || '',
     repo: params.get('repo') || '',
   })

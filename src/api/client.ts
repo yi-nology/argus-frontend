@@ -331,11 +331,18 @@ export interface TaskEvent {
 /** 控制台选项聚合面（GET /console/options，v8.7.0）：下拉单源数据。 */
 export interface ConsoleOptions {
   platforms: string[]
+  /** 本部署真实装配且有凭证的平台（后端 requirePlatform 同判据；后端 v8.10.2 起）。 */
+  deployed_platforms?: string[]
   /** IDL TaskKind 数值码（CreateTask wire 面直接可用）+ canonical 词表名。 */
   kinds: { value: number; name: string }[]
   statuses: string[]
   /** tenant_repos 登记面（服务端已按租户 + token 仓库约束行过滤）。 */
   repos: { platform: string; owner: string; repo: string }[]
+}
+
+/** 表单默认平台：优先本部署装配面首个，回退注册全集首个，再回退空。 */
+export function defaultPlatform(opts?: ConsoleOptions | null): string {
+  return opts?.deployed_platforms?.[0] || opts?.platforms?.[0] || ''
 }
 
 export function getToken(): string {

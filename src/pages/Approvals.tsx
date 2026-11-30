@@ -2,7 +2,14 @@ import { useState } from 'react'
 import { App, Button, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { CheckOutlined, CloseOutlined, SearchOutlined } from '@ant-design/icons'
 import { useSearchParams } from '@umijs/max'
-import { api, errMsg, isApiError, type FixTicket, type TaskRow } from '../api/client'
+import {
+  api,
+  defaultPlatform,
+  errMsg,
+  isApiError,
+  type FixTicket,
+  type TaskRow,
+} from '../api/client'
 import { Panel, SeverityBadge, StatusDot, LoadError } from '../components/Widgets'
 import RepoPicker, { useConsoleOptions, type Coords } from '../components/RepoPicker'
 import RecentTaskPicker from '../components/RecentTaskPicker'
@@ -30,7 +37,7 @@ export default function Approvals() {
   const [forbidden, setForbidden] = useState(false)
   // 首帧坐标预填（部分深链只带三元组时先亮在选择条上；完整坐标由 useDeepLink 自动查询）。
   const [coords, setCoords] = useState<Coords>({
-    platform: params.get('platform') || opts?.platforms?.[0] || '',
+    platform: params.get('platform') || defaultPlatform(opts),
     owner: params.get('owner') || '',
     repo: params.get('repo') || '',
   })

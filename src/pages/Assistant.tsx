@@ -4,7 +4,7 @@ import ReportMarkdown from '../components/ReportMarkdown'
 import { App, Avatar, Button, Popconfirm, Space, Typography } from 'antd'
 import { UserOutlined } from '@ant-design/icons'
 import { useSearchParams } from '@umijs/max'
-import { api, errMsg, type TaskRow } from '../api/client'
+import { api, defaultPlatform, errMsg, type TaskRow } from '../api/client'
 import { useApi } from '../hooks/useApi'
 import RepoPicker, { useConsoleOptions, type Coords } from '../components/RepoPicker'
 import RecentTaskPicker from '../components/RecentTaskPicker'
@@ -39,7 +39,7 @@ export default function Assistant() {
   const opts = useConsoleOptions()
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [coords, setCoords] = useState<Coords>({
-    platform: params.get('platform') || opts?.platforms?.[0] || '',
+    platform: params.get('platform') || defaultPlatform(opts),
     owner: params.get('owner') || '',
     repo: params.get('repo') || '',
   })

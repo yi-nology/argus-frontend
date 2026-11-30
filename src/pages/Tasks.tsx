@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { App, Button, Form, Input, Segmented, Select, Space, Table, Typography } from 'antd'
 import { PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useNavigate } from '@umijs/max'
-import { api, errMsg, type TaskRow } from '../api/client'
+import { api, defaultPlatform, errMsg, type TaskRow } from '../api/client'
 import { LoadError, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
 import RepoPicker, {
   useConsoleOptions,
@@ -33,11 +33,11 @@ export default function Tasks() {
   const [form] = Form.useForm()
   const [coords, setCoords] = useState<Coords>(EMPTY_COORDS)
 
-  // 平台默认取选项面首个（后端装配顺序），不可用时留空由用户选择。
-  const platforms = opts?.platforms ?? []
+  // 平台默认取本部署装配面首个（deployed_platforms，后端 requirePlatform 同判据），
+  // 回退注册全集；不可用时留空由用户选择。
   const activeCoords: Coords = coords.platform
     ? coords
-    : { ...coords, platform: platforms[0] || '' }
+    : { ...coords, platform: defaultPlatform(opts) }
 
   /** 状态过滤选项：全部 + 后端词表（值域单源，不手抄）。 */
   const statusOptions = [

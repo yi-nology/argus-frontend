@@ -21,7 +21,7 @@ import {
   UndoOutlined,
 } from '@ant-design/icons'
 import { useSearchParams } from '@umijs/max'
-import { api, errMsg, type FindingRow, type TaskRow } from '../api/client'
+import { api, defaultPlatform, errMsg, type FindingRow, type TaskRow } from '../api/client'
 import { EmptyHint, LoadError, Panel, SeverityBadge, StatCard } from '../components/Widgets'
 import RepoPicker, { useConsoleOptions, type Coords } from '../components/RepoPicker'
 import RecentTaskPicker from '../components/RecentTaskPicker'
@@ -54,7 +54,7 @@ export default function Findings() {
   const [params] = useSearchParams()
   const opts = useConsoleOptions()
   const [coords, setCoords] = useState<Coords>({
-    platform: params.get('platform') || opts?.platforms?.[0] || '',
+    platform: params.get('platform') || defaultPlatform(opts),
     owner: params.get('owner') || '',
     repo: params.get('repo') || '',
   })

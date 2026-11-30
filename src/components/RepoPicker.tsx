@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { AutoComplete, Select, Space } from 'antd'
-import { api, type ConsoleOptions } from '../api/client'
+import { api, defaultPlatform, type ConsoleOptions } from '../api/client'
 import { PLATFORMS } from '../constants/platforms'
 import { platformLabel } from '../constants/vocab'
 import { defer, useLatestRef } from '../hooks/async'
@@ -85,7 +85,7 @@ export default function RepoPicker({
   // 真实选项到达后 value.platform 已非空而被 return，永远纠不回来。
   const changeRef = useLatestRef(onChange)
   const valueRef = useLatestRef(value)
-  const firstPlatform = opts?.platforms?.[0] ?? ''
+  const firstPlatform = defaultPlatform(opts)
   useEffect(() => {
     if (!firstPlatform) return
     if (value.platform) return

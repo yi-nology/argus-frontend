@@ -16,6 +16,7 @@ import {
   BugOutlined,
   AppstoreOutlined,
   MenuOutlined,
+  CloudServerOutlined,
 } from '@ant-design/icons'
 import { Link, Outlet, useLocation, useNavigate } from '@umijs/max'
 import { useAuth } from '../auth/AuthContext'
@@ -75,6 +76,13 @@ const NAV: NavItem[] = [
     icon: <UserAddOutlined />,
     label: '邀请成员',
     perm: 'manage_membership',
+    group: 'admin',
+  },
+  {
+    key: '/settings/platforms',
+    icon: <CloudServerOutlined />,
+    label: '平台账户',
+    perm: 'manage_instance',
     group: 'admin',
   },
   { key: '/me', icon: <IdcardOutlined />, label: '我的权限', group: 'admin' },

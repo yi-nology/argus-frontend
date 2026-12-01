@@ -15,6 +15,7 @@ import { CloudDownloadOutlined } from '@ant-design/icons'
 import { api, defaultPlatform, type ConsoleOptions, type PlatformRepoView } from '../api/client'
 import { PLATFORMS } from '../constants/platforms'
 import { platformLabel } from '../constants/vocab'
+import { useAuth } from '../auth/AuthContext'
 import { defer, useLatestRef } from '../hooks/async'
 
 export interface Coords {
@@ -79,6 +80,9 @@ export default function RepoPicker({
   // 本地持有 opts（v9.3.0）：登记成功后需强刷选项缓存并即时反映到下拉，
   // hook 形态只管 mount 一次拉取，刷新职责收在本组件。
   const [opts, setOpts] = useState<ConsoleOptions | null>(null)
+  // 平台仓库发现是 admin 面（后端 canManage 同门）：非 admin 不渲染入口，
+  // 而不是点了才吃 403（v9.3.1 权限收敛）。
+  const canDiscover = useAuth().can('manage_instance')
   useEffect(() => {
     let alive = true
     void loadConsoleOptions().then((o) => {
@@ -238,15 +242,17 @@ export default function RepoPicker({
         filterOption={filter}
         onChange={(r: string) => onChange({ ...value, repo: r })}
       />
-      <Tooltip title="从平台拉取可访问仓库并登记（admin）：登记后即可从下拉选择">
-        <Button
-          icon={<CloudDownloadOutlined />}
-          disabled={disabled}
-          onClick={() => void openDiscover()}
-        >
-          从平台拉取
-        </Button>
-      </Tooltip>
+      {canDiscover && (
+        <Tooltip title="从平台拉取可访问仓库并登记（admin）：登记后即可从下拉选择">
+          <Button
+            icon={<CloudDownloadOutlined />}
+            disabled={disabled}
+            onClick={() => void openDiscover()}
+          >
+            从平台拉取
+          </Button>
+        </Tooltip>
+      )}
 
       <Modal
         title={`从 ${platformLabel(value.platform)} 拉取可访问仓库`}

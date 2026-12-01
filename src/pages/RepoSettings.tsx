@@ -15,6 +15,7 @@ import BudgetCard from '../components/repo-settings/BudgetCard'
 import EffectCard from '../components/repo-settings/EffectCard'
 import ReplyControlCard from '../components/repo-settings/ReplyControlCard'
 import RepoInfoCard from '../components/repo-settings/RepoInfoCard'
+import ReportModeCard from '../components/repo-settings/ReportModeCard'
 import ReportTemplateCard from '../components/repo-settings/ReportTemplateCard'
 import { DEFAULTS, toFormState, type FormState } from '../components/repo-settings/types'
 import { useDeepLink } from '../hooks/useDeepLink'
@@ -174,6 +175,7 @@ export default function RepoSettings() {
         task_token_budget: state.taskBudget,
         max_diff_chars: state.maxDiffChars,
         report_template: state.reportTemplate || undefined,
+        report_mode: state.reportMode || undefined,
       }
       // 全空 = 语义等同恢复默认
       const hasValue = Object.values(body).some((v) => v !== undefined)
@@ -339,6 +341,7 @@ export default function RepoSettings() {
           <EffectCard effect={effect} />
           <BudgetCard state={state} patch={patch} />
           <ReportTemplateCard state={state} patch={patch} />
+          <ReportModeCard state={state} patch={patch} />
 
           {/* ===== 操作条 ===== */}
           <Space size={t.space.md}>

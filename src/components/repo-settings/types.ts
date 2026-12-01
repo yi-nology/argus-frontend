@@ -14,6 +14,7 @@ export interface FormState {
   taskBudget?: number
   maxDiffChars?: number
   reportTemplate: string
+  reportMode: string
 }
 
 export const DEFAULTS: FormState = {
@@ -22,6 +23,7 @@ export const DEFAULTS: FormState = {
   floor: '',
   ocrEnabled: true,
   reportTemplate: '',
+  reportMode: '',
 }
 
 /** 服务端值集 → 表单态。 */
@@ -35,6 +37,7 @@ export function toFormState(v: RepoSettingsValues): FormState {
     taskBudget: v.task_token_budget,
     maxDiffChars: v.max_diff_chars,
     reportTemplate: v.report_template ?? '',
+    reportMode: v.report_mode ?? '',
   }
 }
 
@@ -55,6 +58,13 @@ export const PRESETS: { label: string; desc: string; values: Partial<FormState> 
     desc: '不节流 · 不封顶 · 报告全部级别',
     values: { throttle: 0, cap: 0, floor: '' },
   },
+]
+
+export const REPORT_MODES = [
+  { label: '跟随部署默认（detailed）', value: '' },
+  { label: 'simple（仅合入决策简报）', value: 'simple' },
+  { label: 'detailed（深度报告，现行为）', value: 'detailed' },
+  { label: 'both（简报 + 深度报告）', value: 'both' },
 ]
 
 export const REPORT_TEMPLATES = [

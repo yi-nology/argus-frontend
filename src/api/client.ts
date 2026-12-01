@@ -658,6 +658,7 @@ export interface RepoSettingsValues {
   task_token_budget?: number
   max_diff_chars?: number
   report_template?: string
+  report_mode?: string
   comment_throttle_minutes?: number
   findings_cap?: number
   severity_floor?: string

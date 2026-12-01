@@ -1,55 +1,132 @@
-import { useEffect, useState } from 'react'
-import { Alert, App, Button, Popconfirm, Select, Space, Spin, Tag, Typography } from 'antd'
+/**
+ * RepoSettings —— 仓库设置 Master-Detail 配置工作台（v9.6.0 重构）。
+ *
+ * 改造要点：
+ * - 左栏 RepoDirectoryPanel：统一合并「已定制 / 近30天活跃 / 已登记」三路数据源，
+ *   一点即自动加载并同步 URL 深链，首次进入默认定位首个仓库，彻底修复多级子组切分 Bug；
+ * - 右栏 52px 顶栏：当前仓库坐标 + 默认分支速查 Popover + 覆盖态徽章 + 保存/恢复/放弃操作钉顶；
+ * - 右栏主体：从 6 张零散卡片重组为 3 张高内聚精雕卡片（回复策略+30天生效 / 报告输出+OCR / 预算上限）。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, App, Button, Popconfirm, Popover, Select, Space, Spin, Tag, Typography } from 'antd'
 import {
-  ControlOutlined,
+  BranchesOutlined,
   DeleteOutlined,
   ReloadOutlined,
   SaveOutlined,
-  ThunderboltOutlined,
+  UndoOutlined,
 } from '@ant-design/icons'
 import { useSearchParams } from '@umijs/max'
-import { api, errMsg, isApiError, type RepoSettingsValues } from '../api/client'
-import RepoPicker, { type Coords } from '../components/RepoPicker'
-import { EmptyHint, Panel } from '../components/Widgets'
+import { api, errMsg, isApiError, type RepoSettingsValues, type RepoStatsRow } from '../api/client'
+import { loadConsoleOptions, type Coords } from '../components/RepoPicker'
+import { EmptyState } from '../components/Widgets'
 import BudgetCard from '../components/repo-settings/BudgetCard'
-import EffectCard from '../components/repo-settings/EffectCard'
 import ReplyControlCard from '../components/repo-settings/ReplyControlCard'
-import RepoInfoCard from '../components/repo-settings/RepoInfoCard'
-import ReportModeCard from '../components/repo-settings/ReportModeCard'
-import ReportTemplateCard from '../components/repo-settings/ReportTemplateCard'
+import ReportOutputCard from '../components/repo-settings/ReportOutputCard'
 import { DEFAULTS, toFormState, type FormState } from '../components/repo-settings/types'
-import { useDeepLink } from '../hooks/useDeepLink'
+import RepoDirectoryPanel from '../components/workbench/RepoDirectoryPanel'
+import WorkbenchShell from '../components/workbench/WorkbenchShell'
+import {
+  mergeRepoDirectory,
+  repoKey,
+  sameRepo,
+  type RepoDirectoryItem,
+} from '../components/workbench/types'
+import { platformLabel } from '../constants/vocab'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
+import type { ConsoleOptions } from '../api/client'
 
-/**
- * 仓库设置编排层：坐标选择 + 四张卡片（回复控制 / 生效情况 / 预算上限 / 报告模板）
- * + 保存/恢复默认。表单卡片在 components/repo-settings/ 下单职责拆分。
- *
- * 查询语义：404 = 无覆盖（全新仓库）→ 加载默认值而非报错；403/500 等真错误必须
- * 呈现（不能伪装成「无配置」）。生效情况与分支面均 best-effort。
- */
+function parseRepoFromParams(params: URLSearchParams): Coords | null {
+  const platform = (params.get('platform') || '').trim()
+  const owner = (params.get('owner') || '').trim()
+  const repo = (params.get('repo') || '').trim()
+  if (!owner || !repo) return null
+  return { platform, owner, repo }
+}
+
 export default function RepoSettings() {
   const { message } = App.useApp()
-  const [params] = useSearchParams()
-  const [platform, setPlatform] = useState(params.get('platform') || '')
-  const [owner, setOwner] = useState(params.get('owner') || '')
-  const [repo, setRepo] = useState(params.get('repo') || '')
+  const [params, setParams] = useSearchParams()
+
+  const [opts, setOpts] = useState<ConsoleOptions | null>(null)
+  const [overrideList, setOverrideList] = useState<Coords[]>([])
+  const [activeRepos, setActiveRepos] = useState<RepoStatsRow[]>([])
+  const [dirLoading, setDirLoading] = useState(true)
+  const [siderOpen, setSiderOpen] = useState(false)
+
+  const [selected, setSelected] = useState<Coords | null>(() => parseRepoFromParams(params))
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [state, setState] = useState<FormState>(DEFAULTS)
-  const [overrides, setOverrides] = useState<string[]>([])
-  /** 近 30 天有审查任务的仓库（空态快速选择；免手输坐标）。 */
-  const [activeRepos, setActiveRepos] = useState<
-    { platform: string; owner: string; repo: string }[]
-  >([])
-  const [branchPicked, setBranchPicked] = useState<string>('')
+  const [branchPicked, setBranchPicked] = useState('')
 
-  // 主设置查询：manual（按钮/深链触发）。404 → 默认值（service 内消化）。
+  const autoPickedRef = useRef(false)
+
+  const refreshDirectory = useCallback(() => {
+    setDirLoading(true)
+    void Promise.all([
+      loadConsoleOptions().catch(() => null),
+      api.listRepoSettings().catch(() => null),
+      api.statsOverview({ days: 30 }).catch(() => null),
+    ])
+      .then(([optionsRes, ovRes, statsRes]) => {
+        if (optionsRes) setOpts(optionsRes)
+        const ovs: Coords[] = (ovRes?.settings ?? []).map((x) => ({
+          platform: x.platform,
+          owner: x.owner,
+          repo: x.repo,
+        }))
+        const actives = statsRes?.repos ?? []
+        setOverrideList(ovs)
+        setActiveRepos(actives)
+
+        // 若 URL 缺 platform，用已登记或部署默认平台补齐
+        const defaultPlat = optionsRes?.deployed_platforms?.[0] || optionsRes?.platforms?.[0] || ''
+        const merged = mergeRepoDirectory({
+          overrides: ovs,
+          active: actives,
+          registered: optionsRes?.repos ?? [],
+        })
+        if (!autoPickedRef.current) {
+          autoPickedRef.current = true
+          setSelected((cur) => {
+            if (cur?.owner && cur?.repo) {
+              if (!cur.platform && defaultPlat) return { ...cur, platform: defaultPlat }
+              return cur
+            }
+            if (merged.length === 0) return null
+            const first = merged[0].coords
+            setParams(
+              { platform: first.platform, owner: first.owner, repo: first.repo },
+              { replace: true },
+            )
+            return first
+          })
+        }
+      })
+      .finally(() => setDirLoading(false))
+  }, [setParams])
+
+  useEffect(() => {
+    refreshDirectory()
+  }, [refreshDirectory])
+
+  const dirItems: RepoDirectoryItem[] = useMemo(
+    () =>
+      mergeRepoDirectory({
+        overrides: overrideList,
+        active: activeRepos,
+        registered: opts?.repos ?? [],
+      }),
+    [overrideList, activeRepos, opts?.repos],
+  )
+
+  // 主设置查询：404 = 全局默认，非 404 为真实错误（fail-loud）
   const settings = useApi(
-    async (p: string, o: string, r: string) => {
+    async (c: Coords) => {
       try {
-        const row = await api.getRepoSettings(p, o, r)
+        const row = await api.getRepoSettings(c.platform, c.owner, c.repo)
         const v: RepoSettingsValues =
           row?.settings ?? (row?.settings_json ? JSON.parse(row.settings_json) : {})
         return { values: toFormState(v), isDefault: false }
@@ -64,58 +141,73 @@ export default function RepoSettings() {
       onSuccess: (d) => {
         setState(d.values)
         setDirty(false)
-        if (d.isDefault) message.info('该仓库暂无自定义设置，当前为全局默认值')
       },
     },
   )
-  // 真错误（403/500）时表单区收起、只留错误条——不能让旧表单伪装成该仓配置。
-  const loaded = settings.data !== undefined && !settings.errorText
 
-  // 生效情况：换仓重查时的过期响应由 ahooks 计数守卫自动丢弃。
   const {
     data: effect,
     run: runEffect,
     reset: resetEffect,
   } = useApi(
-    async (p: string, o: string, r: string) => {
-      const s = await api.statsOverview({ days: 30, platform: p, owner: o, repo: r })
+    async (c: Coords) => {
+      const s = await api.statsOverview({
+        days: 30,
+        platform: c.platform,
+        owner: c.owner,
+        repo: c.repo,
+      })
       return (s?.repos ?? [])[0] ?? null
     },
     { manual: true },
   )
 
-  // 分支面（best-effort：不可用不影响设置编辑主流程）。
   const {
     data: repoInfo,
     loading: repoInfoLoading,
     errorText: repoInfoErr,
     run: runRepoInfo,
   } = useApi(
-    async (p: string, o: string, r: string) => {
-      const res = await api.repoBranches({ platform: p, owner: o, repo: r })
+    async (c: Coords) => {
+      const res = await api.repoBranches({ platform: c.platform, owner: c.owner, repo: c.repo })
       return { default_branch: res?.default_branch || '', branches: res?.branches ?? [] }
     },
-    { manual: true, errorFallback: '分支清单加载失败' },
+    { manual: true, errorFallback: '分支清单不可用' },
   )
 
-  const load = (p = platform, o = owner, r = repo) => {
-    if (!o || !r) {
-      message.warning('请完整选择 owner 与仓库')
-      return
+  const selectedKey = repoKey(selected)
+  const loadSelected = useCallback(
+    (c: Coords | null) => {
+      if (!c || !c.platform || !c.owner || !c.repo) return
+      setBranchPicked('')
+      resetEffect()
+      void settings.run(c)
+      void runEffect(c)
+      void runRepoInfo(c)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+
+  useEffect(() => {
+    if (selected && selectedKey) {
+      loadSelected(selected)
     }
-    setBranchPicked('')
-    resetEffect()
-    void settings.run(p, o, r)
-    void runEffect(p, o, r)
-    void runRepoInfo(p, o, r)
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey])
 
-  const patch = (p: Partial<FormState>) => {
-    setState((s) => ({ ...s, ...p }))
-    setDirty(true)
-  }
+  // 响应外部深链跳转（如从质量运营 / 任务详情带坐标跳入）
+  const paramRepo = useMemo(() => parseRepoFromParams(params), [params])
+  useEffect(() => {
+    if (!paramRepo) return
+    const plat = paramRepo.platform || opts?.deployed_platforms?.[0] || opts?.platforms?.[0] || ''
+    if (!plat) return
+    const full: Coords = { platform: plat, owner: paramRepo.owner, repo: paramRepo.repo }
+    if (!sameRepo(full, selected)) setSelected(full)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramRepo, opts])
 
-  /** 有未保存修改时离开页面给出浏览器级确认（误关标签页丢旋钮配置）。 */
+  // 未保存离开保护
   useEffect(() => {
     if (!dirty) return
     const h = (e: BeforeUnloadEvent) => {
@@ -126,44 +218,30 @@ export default function RepoSettings() {
     return () => window.removeEventListener('beforeunload', h)
   }, [dirty])
 
-  /** 已有覆盖的仓库清单（快捷选择，免手输）。 */
-  useEffect(() => {
-    api
-      .listRepoSettings()
-      .then((r) => {
-        const rows = r?.settings ?? []
-        setOverrides(rows.map((x) => `${x.platform}:${x.owner}/${x.repo}`))
-      })
-      .catch(() => {
-        /* 清单失败不阻断手输 */
-      })
-  }, [])
-
-  /** 近期活跃仓库：空态下给一键选择，省去手输 owner/repo（也避免子组仓库名写错）。 */
-  useEffect(() => {
-    api
-      .statsOverview({ days: 30 })
-      .then((s) => {
-        setActiveRepos((s?.repos ?? []).slice(0, 12))
-      })
-      .catch(() => {
-        /* 统计失败不阻断手输 */
-      })
-  }, [])
-
-  // 从质量运营/任务详情带坐标跳转时自动加载；同路由换参数也重跑。
-  // 仓库域「owner/repo 齐全即加载」：platform 可缺省（回退当前选择），number 忽略。
-  useDeepLink(
-    (c) => {
-      if (c.platform) setPlatform(c.platform)
-      setOwner(c.owner)
-      setRepo(c.repo)
-      load(c.platform || undefined, c.owner, c.repo)
+  const selectRepo = useCallback(
+    (next: Coords) => {
+      if (sameRepo(next, selected)) {
+        setSiderOpen(false)
+        return
+      }
+      if (dirty) {
+        message.info('已切换仓库，上一仓未保存的草稿已丢弃')
+      }
+      setSelected(next)
+      setDirty(false)
+      setParams({ platform: next.platform, owner: next.owner, repo: next.repo }, { replace: true })
+      setSiderOpen(false)
     },
-    { requireNumber: false, requirePlatform: false },
+    [selected, dirty, message, setParams],
   )
 
+  const patch = (p: Partial<FormState>) => {
+    setState((s) => ({ ...s, ...p }))
+    setDirty(true)
+  }
+
   const save = async () => {
+    if (!selected) return
     setSaving(true)
     try {
       const body: RepoSettingsValues = {
@@ -177,16 +255,16 @@ export default function RepoSettings() {
         report_template: state.reportTemplate || undefined,
         report_mode: state.reportMode || undefined,
       }
-      // 全空 = 语义等同恢复默认
       const hasValue = Object.values(body).some((v) => v !== undefined)
-      const key = `${platform}:${owner}/${repo}`
       if (!hasValue) {
-        await api.deleteRepoSettings(platform, owner, repo)
-        setOverrides((prev) => prev.filter((x) => x !== key))
+        await api.deleteRepoSettings(selected.platform, selected.owner, selected.repo)
+        setOverrideList((prev) => prev.filter((x) => !sameRepo(x, selected)))
         message.success('已恢复全局默认（覆盖已删除）')
       } else {
-        await api.putRepoSettings(platform, owner, repo, body)
-        setOverrides((prev) => (prev.includes(key) ? prev : [...prev, key]))
+        await api.putRepoSettings(selected.platform, selected.owner, selected.repo, body)
+        setOverrideList((prev) =>
+          prev.some((x) => sameRepo(x, selected)) ? prev : [...prev, selected],
+        )
         message.success('设置已保存，下一个审查任务起生效')
       }
       setDirty(false)
@@ -198,154 +276,179 @@ export default function RepoSettings() {
   }
 
   const reset = async () => {
+    if (!selected) return
     try {
-      await api.deleteRepoSettings(platform, owner, repo)
-      setOverrides((prev) => prev.filter((x) => x !== `${platform}:${owner}/${repo}`))
+      await api.deleteRepoSettings(selected.platform, selected.owner, selected.repo)
+      setOverrideList((prev) => prev.filter((x) => !sameRepo(x, selected)))
       setState(DEFAULTS)
       setDirty(false)
       message.success('已恢复全局默认')
     } catch (e) {
-      message.error(errMsg(e, '操作失败'))
+      message.error(errMsg(e, '恢复默认失败'))
     }
   }
 
-  return (
-    <div className="page">
-      <Typography.Title level={3} className="page-title">
-        <ControlOutlined /> 仓库设置
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        按仓库定制审查行为：回复频次 / 数量 / 级别、预算上限、报告模板与 OCR 预检。
-        未设置的项继承全局部署默认；修改对<strong>下一个审查任务</strong>生效。
-      </Typography.Paragraph>
+  const loaded = settings.data !== undefined && !settings.errorText
+  const hasOverride = !!selected && overrideList.some((x) => sameRepo(x, selected))
 
-      {/* 仓库选择条 */}
-      <Panel bodyStyle={{ padding: t.space.md }} style={{ marginBottom: t.space.lg }}>
-        <Space wrap size={t.space.md}>
-          <RepoPicker
-            value={{ platform, owner, repo }}
-            onChange={(c: Coords) => {
-              setPlatform(c.platform)
-              setOwner(c.owner)
-              setRepo(c.repo)
-              // 换仓即弃用上一仓的表单与错误态（404/403 都要清，避免误读）。
-              settings.reset()
-            }}
-            platformWidth={150}
-          />
-          <Button
-            type="primary"
-            icon={<ReloadOutlined />}
-            loading={settings.loading}
-            onClick={() => load()}
-          >
-            加载设置
-          </Button>
-          {loaded && overrides.includes(`${platform}:${owner}/${repo}`) && (
-            <Tag color="blue">本仓已有覆盖</Tag>
-          )}
-          {overrides.length > 0 && (
-            <Select
-              placeholder={`已有覆盖（${overrides.length}）`}
-              style={{ width: 220 }}
-              showSearch
-              options={overrides.map((o) => ({ label: o, value: o }))}
-              onChange={(v: string) => {
-                const [p, rest] = v.split(':')
-                const [o, r] = rest.split('/')
-                setPlatform(p)
-                setOwner(o)
-                setRepo(r)
-                load(p, o, r)
-              }}
-            />
-          )}
-        </Space>
-      </Panel>
-
-      {activeRepos.length > 0 && (
-        <Panel
-          bodyStyle={{ padding: t.space.md }}
-          style={{ marginBottom: t.space.lg }}
-          title={
-            <Space>
-              <ThunderboltOutlined />
-              近期活跃仓库
-            </Space>
-          }
-          extra={
-            <Typography.Text type="secondary" className="meta-sm">
-              近 30 天有审查任务 · 点击直接加载
+  const branchPopover = (
+    <div style={{ width: 280 }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: t.space.sm,
+        }}
+      >
+        <span className="t-xs t-semibold">分支信息（.reviewagents.yaml 来源）</span>
+        <Button
+          size="small"
+          type="text"
+          icon={<ReloadOutlined spin={repoInfoLoading} />}
+          onClick={() => selected && void runRepoInfo(selected)}
+        />
+      </div>
+      {repoInfoErr ? (
+        <div className="meta-sm">{repoInfoErr}</div>
+      ) : (
+        <Space orientation="vertical" size={t.space.sm} style={{ width: '100%' }}>
+          <div>
+            <div className="meta-sm">默认分支</div>
+            <Typography.Text className="mono t-sm" copyable={!!repoInfo?.default_branch}>
+              {repoInfo?.default_branch || '—'}
             </Typography.Text>
-          }
-        >
-          <Space wrap size={[t.space.sm, t.space.sm]}>
-            {activeRepos.map((r) => {
-              const label = `${r.platform}/${r.owner}/${r.repo}`
-              const active = r.platform === platform && r.owner === owner && r.repo === repo
-              return (
-                <Tag
-                  key={label}
-                  color={active ? 'blue' : undefined}
-                  style={{ cursor: 'pointer', marginInlineEnd: 0 }}
-                  onClick={() => {
-                    setPlatform(r.platform)
-                    setOwner(r.owner)
-                    setRepo(r.repo)
-                    void load(r.platform, r.owner, r.repo)
-                  }}
+          </div>
+          <div>
+            <div className="meta-sm" style={{ marginBottom: t.space.xs }}>
+              分支速查（共 {repoInfo?.branches.length ?? 0} 个）
+            </div>
+            <Select
+              size="small"
+              showSearch
+              allowClear
+              placeholder="搜索并复制分支名"
+              style={{ width: '100%' }}
+              value={branchPicked || undefined}
+              onChange={(v) => setBranchPicked(v || '')}
+              options={(repoInfo?.branches ?? []).map((b) => ({ value: b, label: b }))}
+            />
+            {branchPicked && (
+              <div style={{ marginTop: t.space.xs }}>
+                <Typography.Text className="mono t-xs" copyable={{ text: branchPicked }}>
+                  {branchPicked}
+                </Typography.Text>
+              </div>
+            )}
+          </div>
+        </Space>
+      )}
+    </div>
+  )
+
+  return (
+    <WorkbenchShell
+      siderTitle="仓库目录"
+      siderTriggerLabel="仓库列表"
+      siderOpen={siderOpen}
+      onSiderOpenChange={setSiderOpen}
+      onSiderRefresh={refreshDirectory}
+      siderRefreshing={dirLoading}
+      renderSider={(inDrawer) => (
+        <RepoDirectoryPanel
+          title="仓库设置"
+          items={dirItems}
+          loading={dirLoading}
+          selected={selected}
+          options={opts}
+          onSelect={selectRepo}
+          onRefresh={refreshDirectory}
+          onOptionsRefreshed={() => void loadConsoleOptions(true).then(setOpts)}
+          showOverrideFilter
+          allowPlatformDiscover
+          inDrawer={inDrawer}
+        />
+      )}
+      headerLeft={
+        selected ? (
+          <>
+            <Tag style={{ marginInlineEnd: 0, flex: 'none' }}>
+              {platformLabel(selected.platform)}
+            </Tag>
+            <Typography.Text
+              strong
+              className="mono t-md"
+              title={`${selected.owner}/${selected.repo}`}
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                minWidth: 0,
+              }}
+            >
+              {selected.owner}/{selected.repo}
+            </Typography.Text>
+            {loaded && (
+              <span
+                className={hasOverride ? 'sev sev-accent' : 'sev sev-info'}
+                style={{ flex: 'none' }}
+              >
+                {hasOverride ? '已定制' : '全局默认'}
+              </span>
+            )}
+            {loaded && (
+              <Popover content={branchPopover} trigger="click" placement="bottomLeft">
+                <Button
+                  size="small"
+                  type="text"
+                  icon={<BranchesOutlined />}
+                  style={{ flex: 'none' }}
                 >
-                  <span className="mono t-xs">{label}</span>
-                </Tag>
-              )
-            })}
-          </Space>
-        </Panel>
-      )}
-
-      {loaded && (
-        <RepoInfoCard
-          repoInfo={repoInfo}
-          loading={repoInfoLoading}
-          errorText={repoInfoErr}
-          branchPicked={branchPicked}
-          onBranchPicked={setBranchPicked}
-          onRefresh={() => runRepoInfo(platform, owner, repo)}
-        />
-      )}
-
-      {settings.errorText && (
-        <Alert
-          type="error"
-          showIcon
-          style={{ marginBottom: t.space.lg }}
-          title="加载设置失败"
-          description={`${settings.errorText}（403=令牌无该仓管理范围；这不代表仓库没有配置）`}
-          action={
-            <Button size="small" onClick={() => load()}>
-              重试
-            </Button>
-          }
-        />
-      )}
-
-      {!loaded && !settings.errorText && (
-        <div style={{ margin: `${t.space.huge}px 0` }}>
-          <EmptyHint description="选择上方仓库加载设置；近期活跃仓库可一键载入" />
-        </div>
-      )}
-
-      {loaded && (
-        <Spin spinning={settings.loading}>
-          <ReplyControlCard state={state} patch={patch} dirty={dirty} />
-          <EffectCard effect={effect} />
-          <BudgetCard state={state} patch={patch} />
-          <ReportTemplateCard state={state} patch={patch} />
-          <ReportModeCard state={state} patch={patch} />
-
-          {/* ===== 操作条 ===== */}
-          <Space size={t.space.md}>
+                  <span className="mono t-xs">
+                    {repoInfo?.default_branch || (repoInfoLoading ? '…' : '分支')}
+                  </span>
+                </Button>
+              </Popover>
+            )}
+            {dirty && (
+              <span className="sev sev-attention" style={{ flex: 'none' }}>
+                未保存
+              </span>
+            )}
+          </>
+        ) : (
+          <Typography.Text strong className="t-md">
+            仓库设置
+          </Typography.Text>
+        )
+      }
+      headerRight={
+        selected && loaded ? (
+          <>
+            {dirty && (
+              <Button size="small" icon={<UndoOutlined />} onClick={() => loadSelected(selected)}>
+                放弃
+              </Button>
+            )}
+            <Popconfirm
+              title="恢复全局默认？"
+              description="将删除本仓库的全部自定义覆盖设置。"
+              okText="恢复默认"
+              okButtonProps={{ danger: true }}
+              cancelText="取消"
+              onConfirm={reset}
+            >
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                disabled={!hasOverride && !dirty}
+              >
+                恢复默认
+              </Button>
+            </Popconfirm>
             <Button
+              size="small"
               type="primary"
               icon={<SaveOutlined />}
               loading={saving}
@@ -354,61 +457,43 @@ export default function RepoSettings() {
             >
               保存设置
             </Button>
-            <Popconfirm
-              title="恢复全局默认？"
-              description="将删除本仓库的全部自定义设置。"
-              okText="恢复默认"
-              okButtonProps={{ danger: true }}
-              cancelText="取消"
-              onConfirm={reset}
-            >
-              <Button icon={<DeleteOutlined />} danger>
-                恢复默认
-              </Button>
-            </Popconfirm>
-            {dirty && (
-              <Button icon={<ReloadOutlined />} onClick={() => load()}>
-                放弃修改
-              </Button>
-            )}
-          </Space>
-
-          {dirty && (
-            <div
-              style={{ position: 'sticky', bottom: t.space.lg, marginTop: t.space.lg, zIndex: 10 }}
-            >
-              <Panel bodyStyle={{ padding: t.space.md }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: t.space.md,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <Tag color="orange">有未保存修改</Tag>
-                  <Typography.Text type="secondary" className="meta-sm">
-                    保存后对下一个审查任务生效
-                  </Typography.Text>
-                  <div style={{ flex: 1 }} />
-                  <Button size="small" onClick={() => load()}>
-                    放弃
-                  </Button>
-                  <Button
-                    size="small"
-                    type="primary"
-                    icon={<SaveOutlined />}
-                    loading={saving}
-                    onClick={save}
-                  >
-                    保存
-                  </Button>
-                </div>
-              </Panel>
-            </div>
-          )}
-        </Spin>
+          </>
+        ) : null
+      }
+    >
+      {settings.errorText && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: t.space.lg }}
+          title="加载设置失败"
+          description={`${settings.errorText}（403=令牌无该仓管理范围；这不代表仓库没有配置）`}
+          action={
+            <Button size="small" onClick={() => loadSelected(selected)}>
+              重试
+            </Button>
+          }
+        />
       )}
-    </div>
+
+      {!selected ? (
+        <div className="panel">
+          <EmptyState
+            title="从左侧选择一个仓库开始配置"
+            description="支持按仓定制回复节流/级别/上限、报告输出模式与模板、OCR 预检及 Token 预算。未设置项继承全局部署默认。"
+          />
+        </div>
+      ) : !loaded && !settings.errorText ? (
+        <div style={{ textAlign: 'center', padding: `${t.space.huge}px 0` }}>
+          <Spin description="正在加载仓库设置…" />
+        </div>
+      ) : loaded ? (
+        <Spin spinning={settings.loading}>
+          <ReplyControlCard state={state} effect={effect} patch={patch} />
+          <ReportOutputCard state={state} patch={patch} />
+          <BudgetCard state={state} patch={patch} />
+        </Spin>
+      ) : null}
+    </WorkbenchShell>
   )
 }

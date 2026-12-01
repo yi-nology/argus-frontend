@@ -163,6 +163,7 @@ body {
   gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-border-muted);
+  flex-wrap: wrap;
 }
 .panel-body {
   padding: 16px;
@@ -305,6 +306,17 @@ body {
 .gate-row .msg {
   flex: 1;
   font-size: 13px;
+}
+
+/* 移动端：底部清单标题竖排断行兜底 */
+@media (max-width: 768px) {
+  .gate-row {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .gate-row .code {
+    min-width: 0;
+  }
 }
 
 /* ---- 报告代码块 / Markdown ---- */
@@ -915,4 +927,289 @@ body {
 .assistant-finding-row:last-child {
   padding-bottom: 0;
   border-bottom: none;
+}
+
+/* ---- 全站共享 Master-Detail 工作台体系（v9.6.0；与 /assistant 同源） ---- */
+.wb-shell {
+  height: calc(100vh - 56px);
+  display: flex;
+  overflow: hidden;
+  background: var(--color-canvas);
+}
+
+.wb-sider {
+  width: 276px;
+  flex: 0 0 276px;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border-muted);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wb-sider-head {
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--color-border-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-sider-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.wb-sider-foot {
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-border-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 9px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--color-text);
+  transition:
+    background 0.12s ease-out,
+    border-color 0.12s ease-out;
+}
+.wb-item + .wb-item {
+  margin-top: 4px;
+}
+.wb-item:hover {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-muted);
+}
+.wb-item.active {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+}
+
+.wb-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-canvas);
+}
+
+.wb-header {
+  flex: 0 0 auto;
+  min-height: 52px;
+  padding: 0 20px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border-muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.wb-header.compact {
+  padding: 10px 14px;
+  flex-wrap: wrap;
+}
+
+.wb-subbar {
+  flex: 0 0 auto;
+  padding: 8px 20px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wb-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 36px;
+}
+
+.wb-content {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.wb-filter-pills {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.wb-pill {
+  background: var(--color-surface-subtle);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background 0.12s ease-out,
+    border-color 0.12s ease-out,
+    color 0.12s ease-out;
+}
+.wb-pill:hover {
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+.wb-pill.active {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+/* 同 PR 跨工作台视角切换胶囊 */
+.wb-scope-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-muted);
+  border-radius: 6px;
+}
+
+.wb-scope-tab {
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.12s ease-out,
+    color 0.12s ease-out;
+}
+.wb-scope-tab:hover {
+  color: var(--color-text);
+}
+.wb-scope-tab.active {
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+/* 仓库设置 · 场景预设卡片 & 旋钮快捷档位 */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.preset-card {
+  text-align: left;
+  background: var(--color-canvas);
+  border: 1px solid var(--color-border-muted);
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--color-text);
+  transition:
+    border-color 0.12s ease-out,
+    background 0.12s ease-out;
+}
+.preset-card:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
+}
+.preset-card.active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+
+.knob-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.knob-pill {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-muted);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease-out,
+    color 0.12s ease-out,
+    background 0.12s ease-out;
+}
+.knob-pill:hover {
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+.knob-pill.active {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+/* 仓库设置 · 策略预览 + 30 天生效对照条 */
+.setting-summary-band {
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--color-canvas);
+  border: 1px solid var(--color-border-muted);
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setting-kpi-strip {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.setting-kpi-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 普通列表页统一页头（标题左 + 操作右，单行对齐） */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.page-head .page-sub {
+  margin-bottom: 0;
 }

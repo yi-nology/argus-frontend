@@ -205,13 +205,27 @@ export default function PlatformAccounts() {
 
   return (
     <div className="page">
-      <Typography.Title level={3} className="page-title">
-        平台账户
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        管理 Git 托管平台的实例地址与凭据：新建/更新即热生效（免重启），凭据只进不出
-        （界面与接口均不回显明文）。删除后 env 装配的同名平台会在下次重启后恢复。
-      </Typography.Paragraph>
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            平台账户
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            管理 Git 托管平台的实例地址与凭据：新建/更新即热生效（免重启），凭据只进不出
+            （界面与接口均不回显明文）。删除后 env 装配的同名平台会在下次重启后恢复。
+          </Typography.Paragraph>
+        </div>
+        {allowed && (
+          <Space>
+            <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
+              刷新
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>
+              添加平台
+            </Button>
+          </Space>
+        )}
+      </div>
 
       {!allowed ? (
         <Panel>
@@ -219,15 +233,6 @@ export default function PlatformAccounts() {
         </Panel>
       ) : (
         <>
-          <Space style={{ marginBottom: t.space.lg }}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>
-              添加平台
-            </Button>
-            <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
-              刷新
-            </Button>
-          </Space>
-
           {errorText && (
             <Panel>
               <Typography.Text type="warning">{errorText}</Typography.Text>
@@ -282,7 +287,7 @@ export default function PlatformAccounts() {
                     </Button>,
                   ]}
                 >
-                  <Space direction="vertical" size={t.space.xs} style={{ width: '100%' }}>
+                  <Space orientation="vertical" size={t.space.xs} style={{ width: '100%' }}>
                     <Typography.Text type="secondary" style={{ wordBreak: 'break-all' }}>
                       {a.base_url || '（默认公网地址）'}
                     </Typography.Text>
@@ -317,6 +322,7 @@ export default function PlatformAccounts() {
       )}
 
       <Modal
+        centered
         title={modalTitle}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}

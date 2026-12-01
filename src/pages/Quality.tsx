@@ -57,7 +57,7 @@ export default function Quality() {
 
   return (
     <div className="page">
-      <Space style={{ width: '100%', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">
             质量运营
@@ -70,7 +70,7 @@ export default function Quality() {
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
           刷新
         </Button>
-      </Space>
+      </div>
 
       {loadWarn && (
         <div

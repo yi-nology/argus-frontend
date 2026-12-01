@@ -61,6 +61,7 @@ export function StatCard({
             fontWeight: t.weight.semibold,
             color: toneColor,
             lineHeight: 1.2,
+            overflowWrap: 'anywhere',
           }}
         >
           {value}
@@ -127,7 +128,10 @@ export function Panel({
     <section className={className ? `panel ${className}` : 'panel'} style={style}>
       {(title || extra) && (
         <header className="panel-head">
-          <span className="t-md t-semibold" style={{ flex: 1, minWidth: 0 }}>
+          <span
+            className="t-md t-semibold"
+            style={{ flex: '1 1 auto', minWidth: 'fit-content', whiteSpace: 'nowrap' }}
+          >
             {title}
           </span>
           {extra}

@@ -1,43 +1,33 @@
-import { useState } from 'react'
-import { Alert, App, Button, Col, Popconfirm, Row, Space, Statistic, Tag, Typography } from 'antd'
+/**
+ * Merges —— 合并资格门工作台（v9.6.0 Master-Detail 重构）。
+ * 左侧最近 PR 一键切换并自动执行资格检查；顶栏集成同 PR 视角横切条；
+ * 主区聚焦 7 项资格门清单与「1. 预览候选 → 2. 确认合并 → 读回对账」受控写链。
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { Alert, App, Button, Col, Popconfirm, Row, Space, Spin, Tag, Typography } from 'antd'
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   MergeCellsOutlined,
-  SearchOutlined,
+  ReloadOutlined,
   SyncOutlined,
 } from '@ant-design/icons'
-import { useSearchParams } from '@umijs/max'
-import {
-  api,
-  defaultPlatform,
-  errMsg,
-  isApiError,
-  type MergeEligibility,
-  type TaskRow,
-} from '../api/client'
-import { Panel } from '../components/Widgets'
-import RepoPicker, { useConsoleOptions, type Coords } from '../components/RepoPicker'
-import RecentTaskPicker from '../components/RecentTaskPicker'
-import PRPicker from '../components/PRPicker'
+import { api, errMsg, isApiError, type MergeEligibility } from '../api/client'
+import { EmptyState, Panel, StatCard } from '../components/Widgets'
 import { PermissionBanners, useCanDecide } from '../components/PermissionBanners'
-import { useDeepLink } from '../hooks/useDeepLink'
+import PRDirectoryPanel from '../components/workbench/PRDirectoryPanel'
+import PRScopeTabs from '../components/workbench/PRScopeTabs'
+import WorkbenchShell from '../components/workbench/WorkbenchShell'
+import { PRHeaderTitle, usePRDirectory } from '../components/workbench/usePRDirectory'
+import type { PRTarget } from '../components/workbench/types'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 
 export default function Merges() {
   const { message } = App.useApp()
   const canDecide = useCanDecide()
-  const [params] = useSearchParams()
-  const opts = useConsoleOptions()
-  const [coords, setCoords] = useState<Coords>({
-    platform: params.get('platform') || defaultPlatform(opts),
-    owner: params.get('owner') || '',
-    repo: params.get('repo') || '',
-  })
-  const [number, setNumber] = useState<number | null>(
-    params.get('number') ? Number(params.get('number')) : null,
-  )
+  const dir = usePRDirectory({ autoSelect: canDecide })
+
   const [elig, setElig] = useState<MergeEligibility | null>(null)
   const [op, setOp] = useState<{
     op_id?: string
@@ -46,39 +36,65 @@ export default function Merges() {
   } | null>(null)
   const [forbidden, setForbidden] = useState(false)
 
-  /** 三个动作独立 loading：不再出现「点一个按钮三个转圈」。 */
   const {
     loading: checking,
     errorText,
     run: runCheck,
-  } = useApi((c: Coords, n: number) => api.mergeEligibility({ ...c, number: String(n) }), {
-    manual: true,
-    errorFallback: '查询失败',
-    onSuccess: (r) => setElig(r.eligibility),
-    onError: (e) => {
-      setElig(null)
-      if (isApiError(e) && e.status === 403) {
-        setForbidden(true)
-        message.warning('无业务裁定权限：需要 maintainer 角色')
-      } else {
-        message.error(errMsg(e, '查询失败'))
-      }
+  } = useApi(
+    (target: PRTarget) =>
+      api.mergeEligibility({
+        platform: target.platform,
+        owner: target.owner,
+        repo: target.repo,
+        number: String(target.number),
+      }),
+    {
+      manual: true,
+      errorFallback: '资格检查失败',
+      onSuccess: (r) => setElig(r.eligibility),
+      onError: (e) => {
+        setElig(null)
+        if (isApiError(e) && e.status === 403) {
+          setForbidden(true)
+          message.warning('无业务裁定权限：需要 maintainer 角色')
+        }
+      },
     },
-  })
-  /** 资格检查失败原因（常驻展示，不只一闪而过的 toast）。403 走权限横幅 + toast，不进告警条。 */
+  )
+
   const checkErr = forbidden ? '' : errorText
 
-  const check = (c: Coords = coords, n: number | null = number) => {
-    if (!c.platform || !c.owner || !c.repo || !n) {
-      message.warning('请完整选择仓库并填写 PR 号')
-      return
+  const check = useCallback(
+    (target: PRTarget | null = dir.selected) => {
+      if (!target || !canDecide) return
+      setForbidden(false)
+      setOp(null)
+      void runCheck(target)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dir.selected, canDecide],
+  )
+
+  useEffect(() => {
+    if (dir.selected && dir.selectedKey && canDecide) {
+      check(dir.selected)
+    } else {
+      setElig(null)
+      setOp(null)
     }
-    setForbidden(false)
-    void runCheck(c, n)
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dir.selectedKey, canDecide])
 
   const { loading: previewing, run: runPreview } = useApi(
-    () => api.mergePreview({ ...coords, number: String(number ?? '') }),
+    () => {
+      const s = dir.selected!
+      return api.mergePreview({
+        platform: s.platform,
+        owner: s.owner,
+        repo: s.repo,
+        number: String(s.number),
+      })
+    },
     {
       manual: true,
       onSuccess: (r) => {
@@ -93,60 +109,84 @@ export default function Merges() {
       onError: (e) => message.error(errMsg(e, '预检失败')),
     },
   )
-  const preview = () => void runPreview()
 
   const { loading: confirming, run: runConfirm } = useApi(
     (op_id: string, expected_remote_head: string) =>
       api.mergeConfirm({ op_id, expected_remote_head }),
     {
       manual: true,
-      onSuccess: (r) => message.info(`确认结果：${r.status} — ${r.message || ''}`),
+      onSuccess: (r) => {
+        message.info(`确认结果：${r.status} — ${r.message || ''}`)
+        check()
+      },
       onError: (e) => message.error(errMsg(e, '确认失败')),
     },
   )
-  const confirm = () => {
-    if (!op?.op_id || !op?.expected_remote_head) return
-    void runConfirm(op.op_id, op.expected_remote_head)
-  }
 
-  const { run: runReconcile } = useApi((op_id: string) => api.mergeReconcile({ op_id }), {
-    manual: true,
-    onSuccess: (r) => message.info(`对账：${r.status} — ${r.message || ''}`),
-    onError: (e) => message.error(errMsg(e, '对账失败')),
-  })
-  const reconcile = () => {
-    if (!op?.op_id) return
-    void runReconcile(op.op_id)
-  }
+  const { loading: reconciling, run: runReconcile } = useApi(
+    (op_id: string) => api.mergeReconcile({ op_id }),
+    {
+      manual: true,
+      onSuccess: (r) => message.info(`对账：${r.status} — ${r.message || ''}`),
+      onError: (e) => message.error(errMsg(e, '对账失败')),
+    },
+  )
 
-  const pickTask = (task: TaskRow) => {
-    const c: Coords = {
-      platform: task.platform || '',
-      owner: task.owner || '',
-      repo: task.repo || '',
-    }
-    const n = Number(task.number) || null
-    setCoords(c)
-    setNumber(n)
-    void check(c, n)
-  }
-
-  // 深链自动执行（与 FixPush/审批页同语义）；同路由换参数也重跑。
-  useDeepLink((c, n) => {
-    setCoords(c)
-    setNumber(n)
-    void check(c, n)
-  })
+  const checks = elig?.checks ?? []
+  const passedCount = checks.filter((c) => c.ok).length
 
   return (
-    <div className="page">
-      <Typography.Title level={3} className="page-title">
-        合并资格门
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        七项检查全部通过才允许合并；预览与确认绑定同一 head，head 变更后需重新预检。
-      </Typography.Paragraph>
-
+    <WorkbenchShell
+      siderTitle="最近 PR"
+      siderTriggerLabel="PR 列表"
+      siderOpen={dir.siderOpen}
+      onSiderOpenChange={dir.setSiderOpen}
+      onSiderRefresh={dir.refresh}
+      siderRefreshing={dir.loading}
+      renderSider={(inDrawer) => (
+        <PRDirectoryPanel
+          title="合并资格门"
+          items={dir.items}
+          loading={dir.loading}
+          selected={dir.selected}
+          options={dir.options}
+          disabled={!canDecide}
+          onSelect={dir.select}
+          onRefresh={dir.refresh}
+          inDrawer={inDrawer}
+        />
+      )}
+      headerLeft={
+        <>
+          <PRHeaderTitle target={dir.selected} fallback="合并资格门" />
+          {elig && (
+            <span
+              className={elig.eligible ? 'sev sev-success' : 'sev sev-danger'}
+              style={{ flex: 'none' }}
+            >
+              {elig.eligible
+                ? `可合并 ${passedCount}/${checks.length}`
+                : `阻塞 ${passedCount}/${checks.length}`}
+            </span>
+          )}
+        </>
+      }
+      headerRight={
+        <>
+          <PRScopeTabs target={dir.selected} />
+          {dir.selected && canDecide && (
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={checking}
+              onClick={() => check()}
+            >
+              重检
+            </Button>
+          )}
+        </>
+      }
+    >
       <PermissionBanners canDecide={canDecide} forbidden={forbidden} />
 
       {checkErr && (
@@ -164,123 +204,141 @@ export default function Merges() {
         />
       )}
 
-      <Panel style={{ marginBottom: t.space.lg }}>
-        <Space orientation="vertical" size={t.space.md} style={{ width: '100%' }}>
-          <RecentTaskPicker onPick={pickTask} disabled={!canDecide} />
-          <Space wrap size={t.space.md}>
-            <RepoPicker value={coords} onChange={setCoords} disabled={!canDecide} />
-            <PRPicker
-              coords={coords}
-              value={number}
-              style={{ width: 170 }}
-              disabled={!canDecide}
-              onChange={(v) => setNumber(v ?? null)}
-            />
-            <Button
-              type="primary"
-              icon={<SearchOutlined />}
-              loading={checking}
-              disabled={!canDecide}
-              onClick={() => check()}
-            >
-              资格检查
-            </Button>
-          </Space>
-        </Space>
-      </Panel>
-
-      {elig && (
-        <Panel
-          title={
-            <Space>
-              {elig.eligible ? (
-                <Tag icon={<CheckCircleOutlined />} color="success">
-                  可合并
-                </Tag>
-              ) : (
-                <Tag icon={<CloseCircleOutlined />} color="error">
-                  不可合并
-                </Tag>
-              )}
-              资格判定
-            </Space>
-          }
-        >
-          <Row gutter={[t.space.lg, t.space.lg]} style={{ marginBottom: t.space.lg }}>
-            <Col xs={24} md={5}>
-              <Statistic
-                title="阻断意见数"
-                value={elig.blocking_findings}
-                styles={{
-                  content: { color: elig.blocking_findings ? t.color.danger : t.color.success },
-                }}
-              />
-            </Col>
-            <Col xs={24} md={19}>
-              <Space wrap>
-                <Tag>head: {(elig.head_sha || '—').slice(0, 10)}</Tag>
-                <Tag>合并状态: {elig.merge_status || '—'}</Tag>
-                <Tag>审查结论: {elig.review_verdict || '—'}</Tag>
-                <Tag color={elig.ci_status === 'success' ? 'success' : 'warning'}>
-                  CI: {elig.ci_status || '—'}
-                </Tag>
-              </Space>
-            </Col>
-          </Row>
-
-          {(elig.checks || []).map((c) => (
-            <div key={c.code} className={`gate-row ${c.ok ? 'ok' : 'err'}`}>
-              <div className="code">
-                {c.ok ? (
-                  <CheckCircleOutlined
-                    style={{ color: t.color.success, marginRight: t.space.sm }}
+      {!dir.selected ? (
+        <div className="panel">
+          <EmptyState
+            title="从左侧选择一个 PR 查看合并资格门"
+            description="七项检查全部通过才允许合并；预览与确认绑定同一 head，head 变更后需重新预检。"
+          />
+        </div>
+      ) : (
+        <Spin spinning={checking}>
+          {elig && (
+            <>
+              <Row gutter={[t.space.md, t.space.md]} style={{ marginBottom: t.space.lg }}>
+                <Col xs={12} md={6}>
+                  <StatCard
+                    label="资格判定"
+                    value={elig.eligible ? '可合并' : '不可合并'}
+                    tone={elig.eligible ? 'success' : 'danger'}
+                    hint={`通过 ${passedCount} / ${checks.length} 项检查`}
                   />
-                ) : (
-                  <CloseCircleOutlined style={{ color: t.color.danger, marginRight: t.space.sm }} />
-                )}
-                {c.code}
-              </div>
-              <div className="msg">{c.message}</div>
-            </div>
-          ))}
+                </Col>
+                <Col xs={12} md={6}>
+                  <StatCard
+                    label="阻断意见数"
+                    value={elig.blocking_findings}
+                    tone={elig.blocking_findings ? 'danger' : 'success'}
+                    hint="critical / high 未关闭"
+                  />
+                </Col>
+                <Col xs={12} md={6}>
+                  <StatCard
+                    label="CI 状态"
+                    value={elig.ci_status || '—'}
+                    tone={elig.ci_status === 'success' ? 'success' : 'attention'}
+                    hint={`审查结论：${elig.review_verdict || '—'}`}
+                  />
+                </Col>
+                <Col xs={24} md={6}>
+                  <StatCard
+                    label="绑定 Head"
+                    value={<span className="mono">{(elig.head_sha || '—').slice(0, 10)}</span>}
+                    hint={`合并态：${elig.merge_status || '—'}`}
+                  />
+                </Col>
+              </Row>
 
-          <Space style={{ marginTop: t.space.lg }} wrap>
-            <Button
-              icon={<MergeCellsOutlined />}
-              disabled={!canDecide}
-              onClick={preview}
-              loading={previewing}
-            >
-              1. 预览（生成候选）
-            </Button>
-            <Popconfirm
-              title="确认合并该 PR？"
-              description="该操作不可撤销；后端会再次校验资格与 head。"
-              okText="确认合并"
-              okButtonProps={{ danger: true }}
-              cancelText="取消"
-              onConfirm={confirm}
-            >
-              <Button
-                type="primary"
-                danger
-                disabled={!canDecide || !op?.op_id || !op?.eligible}
-                loading={confirming}
+              <Panel
+                title="资格检查明细"
+                extra={
+                  <span className="meta-sm">预览与确认绑定同一 head，期间若有新推送会自动拒绝</span>
+                }
+                style={{ marginBottom: t.space.lg }}
               >
-                2. 确认合并
-              </Button>
-            </Popconfirm>
-            <Button icon={<SyncOutlined />} disabled={!op?.op_id} onClick={reconcile}>
-              读回对账
-            </Button>
-            {op?.op_id && (
-              <Tag>
-                op {op.op_id.slice(0, 12)} · head {(op.expected_remote_head || '').slice(0, 10)}
-              </Tag>
-            )}
-          </Space>
-        </Panel>
+                {checks.map((c) => (
+                  <div key={c.code} className={`gate-row ${c.ok ? 'ok' : 'err'}`}>
+                    <div className="code">
+                      {c.ok ? (
+                        <CheckCircleOutlined
+                          style={{ color: t.color.success, marginRight: t.space.sm }}
+                        />
+                      ) : (
+                        <CloseCircleOutlined
+                          style={{ color: t.color.danger, marginRight: t.space.sm }}
+                        />
+                      )}
+                      {c.code}
+                    </div>
+                    <div className="msg">{c.message}</div>
+                  </div>
+                ))}
+              </Panel>
+
+              <Panel
+                title="受控合并操作"
+                extra={
+                  op?.op_id ? (
+                    <Tag className="mono" style={{ marginInlineEnd: 0 }}>
+                      op {op.op_id.slice(0, 12)} · head{' '}
+                      {(op.expected_remote_head || '').slice(0, 10)}
+                    </Tag>
+                  ) : null
+                }
+              >
+                <Space wrap size={t.space.md}>
+                  <Button
+                    icon={<MergeCellsOutlined />}
+                    disabled={!canDecide}
+                    onClick={() => void runPreview()}
+                    loading={previewing}
+                  >
+                    1. 预览（生成候选）
+                  </Button>
+                  <Popconfirm
+                    title="确认合并该 PR？"
+                    description="该操作不可撤销；后端会再次校验资格与 head。"
+                    okText="确认合并"
+                    okButtonProps={{ danger: true }}
+                    cancelText="取消"
+                    onConfirm={() => {
+                      if (op?.op_id && op?.expected_remote_head) {
+                        void runConfirm(op.op_id, op.expected_remote_head)
+                      }
+                    }}
+                  >
+                    <Button
+                      type="primary"
+                      danger
+                      disabled={!canDecide || !op?.op_id || !op?.eligible}
+                      loading={confirming}
+                    >
+                      2. 确认合并
+                    </Button>
+                  </Popconfirm>
+                  <Button
+                    icon={<SyncOutlined />}
+                    disabled={!op?.op_id}
+                    loading={reconciling}
+                    onClick={() => {
+                      if (op?.op_id) void runReconcile(op.op_id)
+                    }}
+                  >
+                    读回对账
+                  </Button>
+                </Space>
+                <Typography.Paragraph
+                  className="meta-sm"
+                  style={{ marginTop: t.space.sm, marginBottom: 0 }}
+                >
+                  先点击「1. 预览」锁定当前远端 head 并签发候选 op_id，校验通过后「2.
+                  确认合并」解锁。
+                </Typography.Paragraph>
+              </Panel>
+            </>
+          )}
+        </Spin>
       )}
-    </div>
+    </WorkbenchShell>
   )
 }

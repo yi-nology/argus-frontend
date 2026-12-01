@@ -22,6 +22,7 @@ import { api, errMsg, type AgentManifest } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { useConsoleOptions } from '../components/RepoPicker'
 import { EmptyHint, Panel } from '../components/Widgets'
+import { parseRepoKey } from '../components/workbench/types'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 
@@ -150,9 +151,9 @@ export default function Agents() {
     refresh,
   } = useApi(
     async () => {
-      const rp = repoKey ? repoKey.split('/') : []
-      return rp.length >= 3
-        ? api.listAgents({ platform: rp[0], owner: rp[1], repo: rp.slice(2).join('/') })
+      const parsed = repoKey ? parseRepoKey(repoKey) : null
+      return parsed
+        ? api.listAgents({ platform: parsed.platform, owner: parsed.owner, repo: parsed.repo })
         : api.listAgents()
     },
     {
@@ -164,10 +165,10 @@ export default function Agents() {
   const agents = data?.agents ?? []
   const config = data?.repo_config ?? null
 
-  /** 仓库选项（仓库过滤可选：空 = 全局清单）。 */
+  /** 仓库选项（仓库过滤可选：空 = 全局清单；冒号分隔安全承载多级子组）。 */
   const repoOptions = (opts?.repos ?? []).map((r) => ({
     label: `${r.platform}/${r.owner}/${r.repo}`,
-    value: `${r.platform}/${r.owner}/${r.repo}`,
+    value: `${r.platform}:${r.owner}/${r.repo}`,
   }))
 
   const enabledCount = agents.filter((a) => a.enabled).length
@@ -188,24 +189,24 @@ export default function Agents() {
 
   return (
     <div className="page">
-      <Typography.Title level={3} className="page-title">
-        <AppstoreOutlined style={{ marginRight: t.space.sm }} />
-        插件能力
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        已装配插件（{enabledCount}/{agents.length} 启用）及其触发条件与运行约束；开关（admin）
-        立即生效、重启不丢失。选择仓库可查看
-        <span className="mono"> .reviewagents.yaml </span>
-        的按仓生效视图（use/disable/routing 与冲突告警）。
-      </Typography.Paragraph>
-
-      <Panel bodyStyle={{ padding: t.space.md }} style={{ marginBottom: t.space.lg }}>
-        <Space wrap size={t.space.md}>
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            <AppstoreOutlined style={{ marginRight: t.space.sm }} />
+            插件能力
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            已装配插件（{enabledCount}/{agents.length} 启用）及其触发条件与运行约束；开关（admin）
+            立即生效、重启不丢失。选仓库可查 <span className="mono">.reviewagents.yaml</span>{' '}
+            按仓生效视图。
+          </Typography.Paragraph>
+        </div>
+        <Space wrap>
           <Select
             allowClear
             showSearch
             placeholder="全部仓库（全局清单）"
-            style={{ width: 300 }}
+            style={{ width: 280 }}
             value={repoKey || undefined}
             onChange={(v) => setRepoKey(v || '')}
             options={repoOptions}
@@ -213,11 +214,8 @@ export default function Agents() {
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
             刷新
           </Button>
-          <Typography.Text type="secondary" className="meta-sm">
-            触发条件：路径/标签匹配才派发；needs 为运行前置（凭证/工具链）
-          </Typography.Text>
         </Space>
-      </Panel>
+      </div>
 
       {err && (
         <Alert

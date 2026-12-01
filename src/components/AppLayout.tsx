@@ -207,7 +207,7 @@ export default function AppLayout() {
         type="primary"
         icon={<PlusOutlined />}
         onClick={() => {
-          nav('/tasks')
+          nav('/tasks?new=1')
           setDrawerOpen(false)
         }}
       >

@@ -1,4 +1,5 @@
-import { Button, Col, Row, Spin, Typography } from 'antd'
+import { Button, Col, Row, Space, Spin, Typography } from 'antd'
+import { PlusOutlined, QuestionCircleOutlined } from '@ant-design/icons'
 import { useNavigate } from '@umijs/max'
 import { api, type StatsOverview, type TaskRow } from '../api/client'
 import {
@@ -37,12 +38,24 @@ export default function Dashboard() {
 
   return (
     <div className="page">
-      <Typography.Title level={3} className="page-title">
-        {user?.username ? `${user.username} 的工作台` : '工作台'}
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        近 30 天审查态势。所有写操作（合并 / 推送 / 审批）都需要预览确认，失败会给出明确原因。
-      </Typography.Paragraph>
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            {user?.username ? `${user.username} 的工作台` : '工作台'}
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            近 30 天审查态势。所有写操作（合并 / 推送 / 审批）都需要预览确认，失败会给出明确原因。
+          </Typography.Paragraph>
+        </div>
+        <Space>
+          <Button icon={<QuestionCircleOutlined />} onClick={() => nav('/assistant')}>
+            审查问答
+          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/tasks?new=1')}>
+            新建审查
+          </Button>
+        </Space>
+      </div>
 
       <LoadError error={errorText} onRetry={() => void refresh()} />
 
@@ -155,8 +168,11 @@ export default function Dashboard() {
                     >
                       <StatusDot status={task.status} />
                       <span className="mono meta-sm">{id.slice(0, ID_LEN)}</span>
-                      <span className="t-sm">
-                        {task.platform}/{task.owner}/{task.repo}#{task.number}
+                      <span className="mono t-sm">
+                        {task.platform}/{task.owner}/{task.repo}
+                        <span style={{ color: t.color.accent, fontWeight: t.weight.semibold }}>
+                          #{task.number}
+                        </span>
                       </span>
                     </div>
                     <MetaLine size="xs">

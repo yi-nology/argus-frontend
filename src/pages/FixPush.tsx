@@ -1,4 +1,9 @@
-import { useState } from 'react'
+/**
+ * FixPush —— 受控推送工作台（v9.6.0 Master-Detail 重构）。
+ * 左侧最近 PR 一键切换即自动预览就绪态；顶栏集成同 PR 视角横切条；
+ * 保留「预览 → 高危审批 → 绑定 head 确认推送」完整安全闭环与结果回显。
+ */
+import { useCallback, useEffect, useState } from 'react'
 import {
   Alert,
   App,
@@ -10,7 +15,6 @@ import {
   Row,
   Space,
   Spin,
-  Statistic,
   Tag,
   Typography,
 } from 'antd'
@@ -20,142 +24,97 @@ import {
   CheckCircleOutlined,
   CloseCircleFilled,
   ReloadOutlined,
-  SearchOutlined,
   SendOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
-import { useNavigate, useSearchParams } from '@umijs/max'
-import {
-  api,
-  errMsg,
-  isApiError,
-  type FixPushPreview,
-  type FixPushResult,
-  type TaskRow,
-  defaultPlatform,
-} from '../api/client'
-import { Panel } from '../components/Widgets'
-import RepoPicker, { useConsoleOptions, type Coords } from '../components/RepoPicker'
-import RecentTaskPicker from '../components/RecentTaskPicker'
-import PRPicker from '../components/PRPicker'
+import { useNavigate } from '@umijs/max'
+import { api, errMsg, isApiError, type FixPushPreview, type FixPushResult } from '../api/client'
+import { EmptyState, Panel, StatCard } from '../components/Widgets'
 import { PermissionBanners, useCanDecide } from '../components/PermissionBanners'
-import { scopeQuery, useDeepLink } from '../hooks/useDeepLink'
+import PRDirectoryPanel from '../components/workbench/PRDirectoryPanel'
+import PRScopeTabs from '../components/workbench/PRScopeTabs'
+import WorkbenchShell from '../components/workbench/WorkbenchShell'
+import { PRHeaderTitle, usePRDirectory } from '../components/workbench/usePRDirectory'
+import type { PRTarget } from '../components/workbench/types'
+import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 
-/**
- * 推送成功状态词：镜像后端 FixPushConfirmResponse.status 的状态词表
- * （pushed / pr_created / cr_existed），不在此扩展语义。
- */
 const OK_STATUS = new Set(['pushed', 'pr_created', 'cr_existed'])
+
+const FIX_STATUS_LABELS: Record<string, string> = {
+  await_approval: '待审批',
+  patch_ready: '补丁就绪',
+  pushed: '已推送',
+  pr_created: '已建 PR',
+  cr_existed: 'PR 已存在',
+  failed: '失败',
+}
 
 type PreviewQuery = { platform: string; owner: string; repo: string; number: string }
 
 const STEPS = [
-  { title: '预览就绪态', desc: '只读校验任务、当前 head 与待审批高危票，不写远端。' },
-  { title: '高危审批', desc: 'critical / high 逐票批准（maintainer），缺票不可推送。' },
-  { title: '确认推送', desc: '绑定 expected_remote_head；head 变更后拒绝，可读回对账。' },
+  { title: '1. 预览就绪态', desc: '只读校验任务、当前 head 与待审批高危票，不写远端。' },
+  { title: '2. 高危审批', desc: 'critical / high 逐票批准（maintainer），缺票不可推送。' },
+  { title: '3. 确认推送', desc: '绑定 expected_remote_head；head 变更后拒绝，可读回对账。' },
 ]
 
 export default function FixPush() {
   const { message } = App.useApp()
   const canDecide = useCanDecide()
   const nav = useNavigate()
-  const [params] = useSearchParams()
-  const opts = useConsoleOptions()
-  const [coords, setCoords] = useState<Coords>({
-    platform: params.get('platform') || defaultPlatform(opts),
-    owner: params.get('owner') || '',
-    repo: params.get('repo') || '',
-  })
-  const [number, setNumber] = useState<number | null>(
-    params.get('number') ? Number(params.get('number')) : null,
-  )
+  const dir = usePRDirectory({ autoSelect: canDecide })
+
   const [prev, setPrev] = useState<FixPushPreview | null>(null)
   const [result, setResult] = useState<FixPushResult | null>(null)
-  /** 最近任务选中项（推送环未启用时 preview 不返回 task_id/head，用任务清单补展示）。 */
-  const [pickedTaskId, setPickedTaskId] = useState<string | undefined>()
   const [forbidden, setForbidden] = useState(false)
 
-  const { loading: previewing, run: runPreview } = useApi(api.fixPushPreview, {
+  const {
+    loading: previewing,
+    errorText,
+    run: runPreview,
+  } = useApi(api.fixPushPreview, {
     manual: true,
+    errorFallback: '预览失败',
     onSuccess: (r) => setPrev(r),
     onError: (e) => {
       setPrev(null)
       if (isApiError(e) && e.status === 403) {
         setForbidden(true)
         message.warning('无业务裁定权限：需要 maintainer 角色')
-      } else {
-        message.error(errMsg(e, '预览失败'))
       }
     },
   })
 
-  const doPreview = (q: PreviewQuery) => {
-    if (!q.platform || !q.owner || !q.repo || !q.number) {
-      message.warning('请完整选择仓库并填写 PR 号')
-      return
-    }
-    setForbidden(false)
-    setResult(null)
-    void runPreview(q)
-  }
+  const previewErr = forbidden ? '' : errorText
 
-  const preview = () => {
-    setPickedTaskId(undefined)
-    void doPreview({
-      platform: coords.platform,
-      owner: coords.owner.trim(),
-      repo: coords.repo.trim(),
-      number: String(number ?? ''),
-    })
-  }
-
-  // 最近任务清单（供仍计算法用；失败不阻断手填坐标）。
-  const { data: tasksRes } = useApi(
-    async () => {
-      const rows = await api.listTasks({ limit: 30 })
-      const list = rows.filter((row) => !!row.head_sha && !!row.id)
-      const p = params.get('platform')
-      const o = params.get('owner')
-      const r = params.get('repo')
-      const n = params.get('number')
-      const match = list.find(
-        (task) =>
-          task.platform === p && task.owner === o && task.repo === r && String(task.number) === n,
-      )
-      return { list, pickedId: match?.id || match?.task_id }
+  const doPreview = useCallback(
+    (target: PRTarget | null = dir.selected) => {
+      if (!target || !canDecide) return
+      setForbidden(false)
+      setResult(null)
+      void runPreview({
+        platform: target.platform,
+        owner: target.owner,
+        repo: target.repo,
+        number: String(target.number),
+      })
     },
-    {
-      onSuccess: (d) => {
-        if (d.pickedId) setPickedTaskId(d.pickedId)
-      },
-    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dir.selected, canDecide],
   )
-  const tasks = tasksRes?.list ?? []
 
-  // 深链带入坐标时自动预览；同路由换参数也重跑。
-  useDeepLink((c, n) => {
-    setCoords(c)
-    setNumber(n)
-    void doPreview({ platform: c.platform, owner: c.owner, repo: c.repo, number: String(n ?? '') })
-  })
-
-  const pickTask = (task: TaskRow) => {
-    const c: Coords = {
-      platform: task.platform || '',
-      owner: task.owner || '',
-      repo: task.repo || '',
+  useEffect(() => {
+    if (dir.selected && dir.selectedKey && canDecide) {
+      doPreview(dir.selected)
+    } else {
+      setPrev(null)
+      setResult(null)
     }
-    const n = Number(task.number) || null
-    setCoords(c)
-    setNumber(n)
-    setPickedTaskId((task.id || task.task_id) as string)
-    void doPreview({ ...c, owner: c.owner, number: String(task.number || '') })
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dir.selectedKey, canDecide])
 
   const { loading: confirming, run: runConfirm } = useApi(
-    // _q 只经 params 透传给 onSuccess 的回读（请求本身不需要）。
     (taskId: string, headSha: string, _q: PreviewQuery) =>
       api.fixPushConfirm({ task_id: taskId, expected_remote_head: headSha }),
     {
@@ -173,7 +132,6 @@ export default function FixPush() {
         } else {
           message.warning(`未推送：${r.status} — ${r.message}`)
         }
-        // 回读就绪态：pushed/failed 后按钮应消失，避免重复确认。
         void api
           .fixPushPreview(q)
           .then(setPrev)
@@ -183,22 +141,9 @@ export default function FixPush() {
     },
   )
 
-  const confirm = () => {
-    if (!prev?.ready || !prev.task_id || !prev.head_sha) return
-    void runConfirm(prev.task_id, prev.head_sha, {
-      platform: coords.platform,
-      owner: coords.owner.trim(),
-      repo: coords.repo.trim(),
-      number: String(number ?? ''),
-    })
-  }
-
-  const approvalsLink = () => `/approvals${scopeQuery(coords, number)}`
-
   const busy = previewing || confirming
-  const pickedTask = tasks.find((task) => (task.id || task.task_id) === pickedTaskId)
-  const knownTaskId = prev?.task_id || pickedTaskId
-  const knownHead = prev?.head_sha || pickedTask?.head_sha
+  const knownTaskId = prev?.task_id || dir.selectedItem?.taskId
+  const knownHead = prev?.head_sha || dir.selectedItem?.headSha
   const confirmable = !!prev?.ready && prev.mode === 'confirm' && !!prev.task_id && !!prev.head_sha
 
   const checks = prev
@@ -214,87 +159,82 @@ export default function FixPush() {
       ]
     : []
 
-  return (
-    <div className="page">
-      <Typography.Title level={3} className="page-title">
-        受控推送
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        预览 → 审批 → 确认三步。预览只读；确认前须高危审批票全部通过，且绑定当前
-        expected_remote_head（head 变更会被拒绝）。
-      </Typography.Paragraph>
+  const approvalsUrl = dir.selected
+    ? `/approvals${scopeQuery(
+        {
+          platform: dir.selected.platform,
+          owner: dir.selected.owner,
+          repo: dir.selected.repo,
+        },
+        dir.selected.number,
+      )}`
+    : '/approvals'
 
+  return (
+    <WorkbenchShell
+      siderTitle="最近 PR"
+      siderTriggerLabel="PR 列表"
+      siderOpen={dir.siderOpen}
+      onSiderOpenChange={dir.setSiderOpen}
+      onSiderRefresh={dir.refresh}
+      siderRefreshing={dir.loading}
+      renderSider={(inDrawer) => (
+        <PRDirectoryPanel
+          title="受控推送"
+          items={dir.items}
+          loading={dir.loading}
+          selected={dir.selected}
+          options={dir.options}
+          disabled={!canDecide}
+          onSelect={dir.select}
+          onRefresh={dir.refresh}
+          inDrawer={inDrawer}
+        />
+      )}
+      headerLeft={
+        <>
+          <PRHeaderTitle target={dir.selected} fallback="受控推送" />
+          {prev && (
+            <span
+              className={confirmable ? 'sev sev-success' : 'sev sev-attention'}
+              style={{ flex: 'none' }}
+            >
+              {confirmable ? '可推送' : '不可推送'}
+            </span>
+          )}
+        </>
+      }
+      headerRight={
+        <>
+          <PRScopeTabs target={dir.selected} />
+          {dir.selected && canDecide && (
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={busy}
+              onClick={() => doPreview()}
+            >
+              重新预览
+            </Button>
+          )}
+        </>
+      }
+    >
       <PermissionBanners canDecide={canDecide} forbidden={forbidden} noun="推送" />
 
-      <Panel style={{ marginBottom: t.space.lg }}>
-        <Space orientation="vertical" size={t.space.md} style={{ width: '100%' }}>
-          <RecentTaskPicker
-            onPick={pickTask}
-            disabled={!canDecide}
-            placeholder="从最近任务载入（自动填充并预览）"
-            style={{ width: '100%', maxWidth: 640 }}
-          />
-          <Space wrap size={t.space.md}>
-            <RepoPicker value={coords} onChange={setCoords} disabled={!canDecide} />
-            <PRPicker
-              coords={coords}
-              value={number}
-              style={{ width: 170 }}
-              disabled={!canDecide}
-              onChange={(v) => setNumber(v ?? null)}
-            />
-            <Button
-              type="primary"
-              icon={<SearchOutlined />}
-              loading={busy}
-              disabled={!canDecide}
-              onClick={preview}
-            >
-              预览就绪态
+      {previewErr && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: t.space.lg }}
+          title="预览就绪态失败"
+          description={previewErr}
+          action={
+            <Button size="small" onClick={() => doPreview()}>
+              重试
             </Button>
-          </Space>
-          <Typography.Text type="secondary" className="meta-sm">
-            从任务详情跳转会带入坐标并自动预览；也可直接选择仓库坐标。
-          </Typography.Text>
-        </Space>
-      </Panel>
-
-      {!prev && (
-        <Row gutter={[t.space.md, t.space.md]}>
-          {STEPS.map((s, i) => (
-            <Col xs={24} md={8} key={s.title}>
-              <Panel bodyStyle={{ padding: t.space.md }} style={{ height: '100%' }}>
-                <Space align="start" size={t.space.md}>
-                  <span
-                    className="t-xs"
-                    style={{
-                      flex: `0 0 ${t.space.xxl}px`,
-                      width: t.space.xxl,
-                      height: t.space.xxl,
-                      borderRadius: t.radius.xl,
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontWeight: t.weight.semibold,
-                      color: t.color.surface,
-                      background: t.color.accent,
-                    }}
-                  >
-                    {i + 1}
-                  </span>
-                  <div>
-                    <Typography.Text strong>{s.title}</Typography.Text>
-                    <div
-                      className="meta-sm"
-                      style={{ marginTop: t.space.xs, lineHeight: t.line.normal }}
-                    >
-                      {s.desc}
-                    </div>
-                  </div>
-                </Space>
-              </Panel>
-            </Col>
-          ))}
-        </Row>
+          }
+        />
       )}
 
       {result && (
@@ -303,7 +243,7 @@ export default function FixPush() {
           style={{ marginBottom: t.space.lg }}
           title={
             <Space>
-              推送结果
+              <span>推送结果</span>
               <Tag color={OK_STATUS.has(result.status) ? 'success' : 'warning'}>
                 {result.status}
               </Tag>
@@ -317,7 +257,7 @@ export default function FixPush() {
             )
           }
         >
-          <Space orientation="vertical" size={t.space.sm}>
+          <Space orientation="vertical" size={t.space.xs}>
             <Typography.Text>{result.message}</Typography.Text>
             <Typography.Text type="secondary" className="mono meta-sm">
               task {result.task_id || '—'} · head {(result.head_sha || '').slice(0, 16) || '—'} ·
@@ -327,137 +267,179 @@ export default function FixPush() {
         </Panel>
       )}
 
-      <Spin spinning={busy}>
-        {prev && (
-          <Panel
-            title={
-              <Space>
-                就绪态
-                <Tag color={confirmable ? 'success' : 'warning'}>
-                  {confirmable ? '可推送' : '不可推送'}
-                </Tag>
-                {prev.mode && <Tag>mode: {prev.mode}</Tag>}
-              </Space>
-            }
-            extra={
-              <Space>
-                {knownTaskId && (
-                  <Button size="small" onClick={() => nav(`/tasks/${knownTaskId}`)}>
-                    任务详情
-                  </Button>
-                )}
-                <Button size="small" icon={<ReloadOutlined />} onClick={preview}>
-                  刷新
-                </Button>
-              </Space>
-            }
-          >
-            <Space wrap size={[t.space.sm, t.space.sm]} style={{ marginBottom: t.space.lg }}>
-              {checks.map((c) => (
-                <Tag
-                  key={c.label}
-                  color={c.ok ? 'success' : 'error'}
-                  icon={c.ok ? <CheckCircleFilled /> : <CloseCircleFilled />}
-                >
-                  {c.label}
-                </Tag>
-              ))}
-            </Space>
+      {!dir.selected ? (
+        <div className="panel">
+          <EmptyState
+            title="从左侧选择一个 PR 预览修复推送就绪态"
+            description="预览 → 审批 → 确认三步受控写：确认前须高危审批票全部通过，并绑定当前 expected_remote_head。"
+          />
+        </div>
+      ) : (
+        <Spin spinning={busy}>
+          {prev ? (
+            <>
+              <Row gutter={[t.space.md, t.space.md]} style={{ marginBottom: t.space.lg }}>
+                <Col xs={12} md={6}>
+                  <StatCard
+                    label="就绪判定"
+                    value={confirmable ? '可推送' : '暂不可推'}
+                    tone={confirmable ? 'success' : 'attention'}
+                    hint={`推送模式：${prev.mode || '—'}`}
+                  />
+                </Col>
+                <Col xs={12} md={6}>
+                  <StatCard
+                    label="待审批高危票"
+                    value={prev.pending_approvals ?? 0}
+                    tone={prev.pending_approvals ? 'attention' : 'success'}
+                    hint="全部批准方可推送"
+                  />
+                </Col>
+                <Col xs={12} md={6}>
+                  <StatCard
+                    label="修复状态"
+                    value={
+                      prev.fix_status ? FIX_STATUS_LABELS[prev.fix_status] || prev.fix_status : '—'
+                    }
+                    hint={knownTaskId ? `task ${knownTaskId.slice(0, 12)}` : '无任务'}
+                  />
+                </Col>
+                <Col xs={24} md={6}>
+                  <StatCard
+                    label="绑定 Head"
+                    value={<span className="mono">{(knownHead || '—').slice(0, 10)}</span>}
+                    hint="head 变更自动拒绝"
+                  />
+                </Col>
+              </Row>
 
-            <Row gutter={[t.space.xxl, t.space.md]} style={{ marginBottom: t.space.lg }}>
-              <Col xs={12} md={5}>
-                <Statistic
-                  title="待审批高危票"
-                  value={prev.pending_approvals ?? 0}
-                  styles={{
-                    content: { color: prev.pending_approvals ? t.color.attention : undefined },
-                  }}
-                />
-              </Col>
-              <Col xs={24} md={19}>
+              <Panel
+                title="就绪检查与确认"
+                extra={
+                  knownTaskId ? (
+                    <Button size="small" type="link" onClick={() => nav(`/tasks/${knownTaskId}`)}>
+                      查看任务详情
+                    </Button>
+                  ) : null
+                }
+                style={{ marginBottom: t.space.lg }}
+              >
+                <Space wrap size={[t.space.sm, t.space.sm]} style={{ marginBottom: t.space.lg }}>
+                  {checks.map((c) => (
+                    <Tag
+                      key={c.label}
+                      color={c.ok ? 'success' : 'error'}
+                      icon={c.ok ? <CheckCircleFilled /> : <CloseCircleFilled />}
+                      style={{ marginInlineEnd: 0 }}
+                    >
+                      {c.label}
+                    </Tag>
+                  ))}
+                </Space>
+
                 <Descriptions
                   size="small"
                   column={{ xs: 1, md: 2 }}
                   colon={false}
+                  style={{ marginBottom: t.space.lg }}
                   items={[
                     {
                       key: 'task',
-                      label: '任务',
+                      label: '任务 ID',
                       children: <span className="mono">{knownTaskId || '—'}</span>,
                     },
                     {
                       key: 'head',
-                      label: 'head',
+                      label: '远端 Head',
                       children: (
                         <span className="mono">{(knownHead || '').slice(0, 16) || '—'}</span>
                       ),
                     },
-                    {
-                      key: 'fix',
-                      label: '修复状态',
-                      children: <Tag>{prev.fix_status || '—'}</Tag>,
-                    },
-                    { key: 'mode', label: '推送模式', children: <Tag>{prev.mode || '—'}</Tag> },
                   ]}
                 />
-              </Col>
-            </Row>
 
-            <Alert
-              showIcon
-              type={confirmable ? 'success' : 'warning'}
-              icon={confirmable ? <CheckCircleOutlined /> : <WarningOutlined />}
-              title={confirmable ? '审批齐备，可确认推送' : '暂不可确认'}
-              description={prev.message}
-              action={
-                prev.pending_approvals > 0 ? (
-                  <Button
-                    size="small"
-                    icon={<AuditOutlined />}
-                    onClick={() => nav(approvalsLink())}
-                  >
-                    去审批
-                  </Button>
-                ) : undefined
-              }
-            />
+                <Alert
+                  showIcon
+                  type={confirmable ? 'success' : 'warning'}
+                  icon={confirmable ? <CheckCircleOutlined /> : <WarningOutlined />}
+                  title={confirmable ? '审批齐备，可确认推送' : '暂不可确认推送'}
+                  description={prev.message}
+                  action={
+                    prev.pending_approvals > 0 ? (
+                      <Button
+                        size="small"
+                        icon={<AuditOutlined />}
+                        onClick={() => nav(approvalsUrl)}
+                      >
+                        去审批
+                      </Button>
+                    ) : undefined
+                  }
+                />
 
-            {confirmable && (
-              <div style={{ marginTop: t.space.lg }}>
-                <Row gutter={[t.space.lg, t.space.md]}>
-                  <Col xs={24} md={12}>
-                    <Typography.Text type="secondary">task_id（来自预览，只读）</Typography.Text>
-                    <Input className="mono" readOnly value={prev.task_id} />
+                {confirmable && (
+                  <div style={{ marginTop: t.space.lg }}>
+                    <Row gutter={[t.space.lg, t.space.md]}>
+                      <Col xs={24} md={12}>
+                        <div className="meta-sm" style={{ marginBottom: t.space.xs }}>
+                          task_id（来自预览，只读）
+                        </div>
+                        <Input className="mono" readOnly value={prev.task_id} />
+                      </Col>
+                      <Col xs={24} md={12}>
+                        <div className="meta-sm" style={{ marginBottom: t.space.xs }}>
+                          expected_remote_head（来自预览，只读）
+                        </div>
+                        <Input className="mono" readOnly value={prev.head_sha} />
+                      </Col>
+                    </Row>
+                    <Space style={{ marginTop: t.space.lg }} wrap>
+                      <Popconfirm
+                        title="确认推送？该操作不可撤销"
+                        description="后端会再次校验审批票与 expected_remote_head；head 变更会拒绝。"
+                        okText="确认推送"
+                        okButtonProps={{ danger: true }}
+                        cancelText="取消"
+                        onConfirm={() => {
+                          if (!prev.task_id || !prev.head_sha || !dir.selected) return
+                          void runConfirm(prev.task_id, prev.head_sha, {
+                            platform: dir.selected.platform,
+                            owner: dir.selected.owner,
+                            repo: dir.selected.repo,
+                            number: String(dir.selected.number),
+                          })
+                        }}
+                      >
+                        <Button danger type="primary" icon={<SendOutlined />} loading={busy}>
+                          确认推送
+                        </Button>
+                      </Popconfirm>
+                      <span className="meta-sm">
+                        推送目标为当前 head 对应的修复分支；失败会返回明确状态。
+                      </span>
+                    </Space>
+                  </div>
+                )}
+              </Panel>
+
+              <Row gutter={[t.space.md, t.space.md]}>
+                {STEPS.map((s) => (
+                  <Col xs={24} md={8} key={s.title}>
+                    <Panel bodyStyle={{ padding: t.space.md }} style={{ height: '100%' }}>
+                      <Typography.Text strong className="t-sm">
+                        {s.title}
+                      </Typography.Text>
+                      <div className="meta-sm" style={{ marginTop: t.space.xs }}>
+                        {s.desc}
+                      </div>
+                    </Panel>
                   </Col>
-                  <Col xs={24} md={12}>
-                    <Typography.Text type="secondary">
-                      expected_remote_head（来自预览，只读）
-                    </Typography.Text>
-                    <Input className="mono" readOnly value={prev.head_sha} />
-                  </Col>
-                </Row>
-                <Space style={{ marginTop: t.space.lg }} wrap>
-                  <Popconfirm
-                    title="确认推送？该操作不可撤销"
-                    description="后端会再次校验审批票与 expected_remote_head；head 变更会拒绝。"
-                    okText="确认推送"
-                    okButtonProps={{ danger: true }}
-                    cancelText="取消"
-                    onConfirm={confirm}
-                  >
-                    <Button danger type="primary" icon={<SendOutlined />} loading={busy}>
-                      确认推送
-                    </Button>
-                  </Popconfirm>
-                  <Typography.Text type="secondary" className="meta-sm">
-                    推送目标为当前 head 对应的修复分支；失败会返回明确状态。
-                  </Typography.Text>
-                </Space>
-              </div>
-            )}
-          </Panel>
-        )}
-      </Spin>
-    </div>
+                ))}
+              </Row>
+            </>
+          ) : null}
+        </Spin>
+      )}
+    </WorkbenchShell>
   )
 }

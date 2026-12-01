@@ -280,11 +280,6 @@ export default function RepoPicker({
           rowKey={(r) => `${r.owner}/${r.repo}`}
           pagination={{ pageSize: 8, showSizeChanger: false }}
           rowSelection={{ selectedRowKeys: selectedKeys, onChange: setSelectedKeys }}
-          onRow={(r) => ({
-            style: registeredSet.has(`${r.owner}/${r.repo}`.toLowerCase())
-              ? { opacity: 0.55 }
-              : undefined,
-          })}
           columns={[
             { title: '仓库', render: (_, r: PlatformRepoView) => r.full_name },
             {

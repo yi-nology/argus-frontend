@@ -575,6 +575,29 @@ export const api = {
       '/ask/review',
       { query: query },
     ),
+  /** 控制台问答会话历史回灌（v9.5.0；按当前登录用户 × PR 隔离）。 */
+  askHistory: (query: { platform: string; owner: string; repo: string; number: string }) =>
+    request<AskHistoryRes>('/ask/history', { query }),
+  /** 控制台清空当前用户该 PR 的问答会话（v9.5.0；真删 qa_sessions 行）。 */
+  askClear: (payload: { platform: string; owner: string; repo: string; number: string }) =>
+    request<{ cleared: boolean; message: string }>('/ask/session/clear', {
+      method: 'POST',
+      body: payload,
+    }),
+  /** 控制台流式问答（v9.5.0；POST /ask/stream SSE，支持 AbortSignal 停止生成）。 */
+  askStream: (
+    payload: {
+      platform: string
+      owner: string
+      repo: string
+      number: string
+      question: string
+    },
+    opts: {
+      signal?: AbortSignal
+      onFrame: (frame: AskStreamFrame) => void
+    },
+  ) => streamAsk(payload, opts),
 
   // ---- 仓库设置（/repo-settings；写档 admin，仓库维度授权） ----
   listRepoSettings: () => request<{ settings?: RepoSettingRow[] }>('/repo-settings'),
@@ -805,4 +828,137 @@ export interface PlatformRepoView {
   default_branch?: string
   private: boolean
   archived: boolean
+}
+
+/** 控制台问答历史单轮（v9.5.0 GET /ask/history）。 */
+export interface AskTurn {
+  question: string
+  answer: string
+  at?: string
+}
+
+/** 控制台问答历史响应（v9.5.0）。 */
+export interface AskHistoryRes {
+  ok: boolean
+  turns: AskTurn[]
+  summary?: string
+  message: string
+}
+
+/** 控制台流式问答 SSE 帧（v9.5.0 POST /ask/stream）。 */
+export type AskStreamFrame =
+  | {
+      type: 'delta'
+      phase?: 'reasoning' | 'text'
+      iteration?: number
+      seq?: number
+      final?: boolean
+      text?: string
+    }
+  | {
+      type: 'tool'
+      tool: string
+      duration_ms?: number
+      error?: string
+    }
+  | {
+      type: 'final'
+      answer: string
+    }
+  | {
+      type: 'error'
+      message: string
+    }
+
+/**
+ * streamAsk —— POST /ask/stream SSE 消费器（v9.5.0）。
+ * 预检失败（400/403/404/503 等非 SSE 响应）抛 ApiError；
+ * 正常 SSE 逐帧解析 data: JSON 回调 onFrame，支持 AbortSignal 随时中断。
+ */
+async function streamAsk(
+  payload: {
+    platform: string
+    owner: string
+    repo: string
+    number: string
+    question: string
+  },
+  opts: {
+    signal?: AbortSignal
+    onFrame: (frame: AskStreamFrame) => void
+  },
+): Promise<void> {
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    'Content-Type': 'application/json',
+  }
+  const tok = getToken()
+  if (tok) headers.Authorization = `Bearer ${tok}`
+
+  const res = await fetch(`${API_BASE}/ask/stream`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+    signal: opts.signal,
+  })
+  const ct = (res.headers.get('content-type') || '').toLowerCase()
+  if (!res.ok || !res.body || !ct.includes('text/event-stream')) {
+    const text = await res.text().catch(() => '')
+    let msg = ''
+    let code: number | undefined
+    try {
+      const parsed = JSON.parse(text) as { code?: number; message?: string }
+      code = parsed?.code
+      msg = parsed?.message || ''
+    } catch {
+      const raw = text.trim()
+      if (raw && !raw.startsWith('<')) msg = raw
+    }
+    throw new ApiError(res.status, code, msg || `HTTP ${res.status}`)
+  }
+
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  const flushFrames = () => {
+    buf = buf.replace(/\r\n/g, '\n')
+    let idx = buf.indexOf('\n\n')
+    while (idx >= 0) {
+      const rawFrame = buf.slice(0, idx)
+      buf = buf.slice(idx + 2)
+      const dataLines: string[] = []
+      for (const line of rawFrame.split('\n')) {
+        if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trimStart())
+        }
+      }
+      const data = dataLines.join('\n').trim()
+      if (data) {
+        try {
+          opts.onFrame(JSON.parse(data) as AskStreamFrame)
+        } catch {
+          /* 非 JSON 帧（注释/保活等）忽略 */
+        }
+      }
+      idx = buf.indexOf('\n\n')
+    }
+  }
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value?.length) {
+        buf += dec.decode(value, { stream: true })
+        flushFrames()
+      }
+    }
+    buf += dec.decode()
+    if (buf.trim()) {
+      buf += '\n\n'
+      flushFrames()
+    }
+  } finally {
+    reader.releaseLock()
+  }
 }

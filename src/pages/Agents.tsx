@@ -103,7 +103,12 @@ function EnabledSwitch({
       checked={checked}
       loading={busy}
       disabled={disabled || unavailable}
-      onChange={(v) => onChange(v)}
+      onChange={(v) => {
+        // v9.4.2 修复：关闭方向不在此直调——Switch 点击会同时触发 onChange 与
+        // Popconfirm 弹出，此前 onChange 直通导致确认框形同虚设（操作先行生效，
+        // 弹层被 refresh 顶掉）。关闭只认 Popconfirm 的 onConfirm；开启直接切。
+        if (v) onChange(true)
+      }}
     />
   )
   if (unavailable) {

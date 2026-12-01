@@ -1,11 +1,25 @@
 /**
  * 插件能力（v8.8.2）：/agents 清单页——运维视角看启用了哪些插件、
  * 触发条件、运行约束（needs），以及按仓 .reviewagents.yaml 的生效视图。
+ * v9.4.0：操作列插件开关（admin 档；effective=装配∧覆盖，立即生效重启不丢）。
  */
 import { useState } from 'react'
-import { Alert, App, Button, Select, Space, Table, Tag, Tooltip, Typography } from 'antd'
+import {
+  Alert,
+  App,
+  Button,
+  Popconfirm,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd'
 import { AppstoreOutlined, ReloadOutlined } from '@ant-design/icons'
 import { api, errMsg, type AgentManifest } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import { useConsoleOptions } from '../components/RepoPicker'
 import { EmptyHint, Panel } from '../components/Widgets'
 import { useApi } from '../hooks/useApi'
@@ -63,10 +77,66 @@ function EnabledDot({ enabled }: { enabled: boolean }) {
   )
 }
 
+/**
+ * 插件开关（v9.4.0）：admin 可操作；unavailable（装配期不可用）与非 admin
+ * 置灰——前者 Tooltip 展示装配期原因，后者提示需要 admin 权限。
+ * 关闭方向二次确认（停用影响在线审查面）；开启直接切。
+ */
+function EnabledSwitch({
+  checked,
+  unavailable,
+  reason,
+  disabled,
+  busy,
+  onChange,
+}: {
+  checked: boolean
+  unavailable: boolean
+  reason?: string
+  disabled: boolean
+  busy: boolean
+  onChange: (next: boolean) => void
+}) {
+  const sw = (
+    <Switch
+      size="small"
+      checked={checked}
+      loading={busy}
+      disabled={disabled || unavailable}
+      onChange={(v) => onChange(v)}
+    />
+  )
+  if (unavailable) {
+    return (
+      <Tooltip title={reason || '装配期不可用'}>
+        <span>{sw}</span>
+      </Tooltip>
+    )
+  }
+  if (checked) {
+    // 关闭二次确认（Popconfirm 包裹；确认才落开关）
+    return (
+      <Popconfirm
+        title="停用插件"
+        description="停用后立即生效，重启不丢失；影响所有仓库的审查派发。"
+        okText="停用"
+        cancelText="取消"
+        onConfirm={() => onChange(false)}
+      >
+        {sw}
+      </Popconfirm>
+    )
+  }
+  return sw
+}
+
 export default function Agents() {
   const { message } = App.useApp()
+  const { user } = useAuth()
+  const canWrite = user?.scope === 'admin' || user?.role === 'admin' // Findings.tsx 同款门控
   const opts = useConsoleOptions()
   const [repoKey, setRepoKey] = useState('')
+  const [busyName, setBusyName] = useState('') // 正在切换的插件名（Switch loading）
 
   const {
     data,
@@ -97,6 +167,20 @@ export default function Agents() {
 
   const enabledCount = agents.filter((a) => a.enabled).length
 
+  /** 开关切换（v9.4.0）：成功后全量刷新（后端 enabled=生效值单源，避免本地态漂移）。 */
+  const handleToggle = async (name: string, next: boolean) => {
+    setBusyName(name)
+    try {
+      await api.setAgentEnabled({ name, enabled: next })
+      message.success(`插件 ${name} 已${next ? '启用' : '停用'}（立即生效，重启不丢失）`)
+      await refresh()
+    } catch (e) {
+      message.error(errMsg(e, '插件开关失败'))
+    } finally {
+      setBusyName('')
+    }
+  }
+
   return (
     <div className="page">
       <Typography.Title level={3} className="page-title">
@@ -104,7 +188,8 @@ export default function Agents() {
         插件能力
       </Typography.Title>
       <Typography.Paragraph className="page-sub">
-        已装配插件（{enabledCount}/{agents.length} 启用）及其触发条件与运行约束。选择仓库可查看
+        已装配插件（{enabledCount}/{agents.length} 启用）及其触发条件与运行约束；开关（admin）
+        立即生效、重启不丢失。选择仓库可查看
         <span className="mono"> .reviewagents.yaml </span>
         的按仓生效视图（use/disable/routing 与冲突告警）。
       </Typography.Paragraph>
@@ -164,7 +249,7 @@ export default function Agents() {
             loading={loading}
             dataSource={agents}
             pagination={false}
-            scroll={{ x: 1330 }}
+            scroll={{ x: 1420 }}
             columns={[
               {
                 title: '名称',
@@ -183,6 +268,20 @@ export default function Agents() {
                 dataIndex: 'enabled',
                 width: 80,
                 render: (v: boolean) => <EnabledDot enabled={v} />,
+              },
+              {
+                title: '操作',
+                width: 90,
+                render: (_, a) => (
+                  <EnabledSwitch
+                    checked={a.enabled}
+                    unavailable={Boolean(a.unavailableReason)}
+                    reason={a.unavailableReason}
+                    disabled={!canWrite}
+                    busy={busyName === a.name}
+                    onChange={(next) => void handleToggle(a.name, next)}
+                  />
+                ),
               },
               {
                 title: '协议',

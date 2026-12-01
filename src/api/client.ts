@@ -294,6 +294,7 @@ export interface AgentManifest {
   name: string
   kind?: number
   skills?: string[]
+  /** 生效值（装配 ∧ 覆盖；v9.4.0 起含控制台覆盖层）。 */
   enabled: boolean
   cost?: string
   timeoutMs?: number
@@ -302,6 +303,10 @@ export interface AgentManifest {
   needs?: string[]
   triggerPaths?: string[]
   triggerLabels?: string[]
+  /** 覆盖层值（无覆盖行省略；v9.4.0 /agents 能力开关）。 */
+  override?: boolean
+  /** 装配期不可用原因（可用插件省略；开关置灰依据）。 */
+  unavailableReason?: string
 }
 
 /** .reviewagents.yaml 生效视图（三参全传时返回）。 */
@@ -498,6 +503,12 @@ export const api = {
   listAgents: (query?: { platform?: string; owner?: string; repo?: string }) =>
     request<{ agents?: AgentManifest[]; repo_config?: RepoConfigView }>('/agents', {
       query: query,
+    }),
+  /** 插件能力开关（admin；v9.4.0——effective=装配∧覆盖，立即生效重启不丢）。 */
+  setAgentEnabled: (payload: { name: string; enabled: boolean; note?: string }) =>
+    request<{ name: string; enabled: boolean }>('/agents/set-enabled', {
+      method: 'POST',
+      body: payload,
     }),
   /** 仓库分支清单 + 默认分支（v8.8.0）。 */
   repoBranches: (query: { platform: string; owner: string; repo: string }) =>

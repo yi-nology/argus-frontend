@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { App, Button, Drawer, Grid, Tooltip } from 'antd'
-import { MenuFoldOutlined } from '@ant-design/icons'
+import { MenuFoldOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useSearchParams } from '@umijs/max'
 import { api, errMsg, type FindingRow, type MergeEligibility } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
@@ -241,7 +241,7 @@ export default function Assistant() {
     })
   }
 
-  const prListNode = (
+  const renderPRList = (inDrawer: boolean) => (
     <PRListPanel
       items={prItems}
       loading={loadingList}
@@ -249,10 +249,11 @@ export default function Assistant() {
       options={opts}
       onSelect={selectTarget}
       onRefresh={loadPRList}
+      inDrawer={inDrawer}
     />
   )
 
-  const contextNode = (
+  const renderContext = (inDrawer: boolean) => (
     <ContextPanel
       target={selected}
       ctx={reviewCtx}
@@ -260,13 +261,14 @@ export default function Assistant() {
       onAskPrompt={handleAskPromptFromContext}
       onCollapse={() => toggleCtxCollapsed(true)}
       showCollapseBtn={!narrowContext}
+      inDrawer={inDrawer}
     />
   )
 
   return (
     <div className="assistant-workbench">
       {/* 左栏：PR 列表（桌面常驻；<768px 转抽屉） */}
-      {!narrowList && <aside className="assistant-sider">{prListNode}</aside>}
+      {!narrowList && <aside className="assistant-sider">{renderPRList(false)}</aside>}
 
       <Drawer
         title="选择审查 PR"
@@ -274,9 +276,18 @@ export default function Assistant() {
         open={narrowList && listDrawerOpen}
         onClose={() => setListDrawerOpen(false)}
         size={300}
+        extra={
+          <Button
+            size="small"
+            type="text"
+            aria-label="刷新 PR 列表"
+            icon={<ReloadOutlined spin={loadingList} />}
+            onClick={loadPRList}
+          />
+        }
         styles={{ body: { padding: 0, background: t.color.surface } }}
       >
-        {prListNode}
+        {renderPRList(true)}
       </Drawer>
 
       {/* 中栏：全高对话工作台 */}
@@ -316,7 +327,7 @@ export default function Assistant() {
             </Tooltip>
           </aside>
         ) : (
-          <aside className="assistant-context">{contextNode}</aside>
+          <aside className="assistant-context">{renderContext(false)}</aside>
         ))}
 
       <Drawer
@@ -327,7 +338,7 @@ export default function Assistant() {
         size={340}
         styles={{ body: { padding: 0, background: t.color.surface } }}
       >
-        {contextNode}
+        {renderContext(true)}
       </Drawer>
     </div>
   )

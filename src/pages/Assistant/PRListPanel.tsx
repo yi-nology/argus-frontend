@@ -24,6 +24,7 @@ export default function PRListPanel({
   options,
   onSelect,
   onRefresh,
+  inDrawer = false,
 }: {
   items: PRSummaryItem[]
   loading: boolean
@@ -31,6 +32,7 @@ export default function PRListPanel({
   options: ConsoleOptions | null
   onSelect: (target: PRTarget) => void
   onRefresh: () => void
+  inDrawer?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [manualOpen, setManualOpen] = useState(false)
@@ -115,20 +117,22 @@ export default function PRListPanel({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <div className="assistant-sider-head">
-        <div style={{ display: 'flex', alignItems: 'center', gap: t.space.sm }}>
-          <Typography.Text strong className="t-md" style={{ flex: 1 }}>
-            审查 PR
-          </Typography.Text>
-          <Tooltip title="刷新最近审查 PR">
-            <Button
-              size="small"
-              type="text"
-              aria-label="刷新 PR 列表"
-              icon={<ReloadOutlined spin={loading} />}
-              onClick={onRefresh}
-            />
-          </Tooltip>
-        </div>
+        {!inDrawer && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: t.space.sm }}>
+            <Typography.Text strong className="t-md" style={{ flex: 1 }}>
+              审查 PR
+            </Typography.Text>
+            <Tooltip title="刷新最近审查 PR">
+              <Button
+                size="small"
+                type="text"
+                aria-label="刷新 PR 列表"
+                icon={<ReloadOutlined spin={loading} />}
+                onClick={onRefresh}
+              />
+            </Tooltip>
+          </div>
+        )}
         <Input
           size="small"
           allowClear
@@ -259,12 +263,13 @@ export default function PRListPanel({
       </div>
 
       <div className="assistant-sider-foot">
-        <Button block size="small" icon={<PlusOutlined />} onClick={openManual}>
+        <Button block size="small" type="dashed" icon={<PlusOutlined />} onClick={openManual}>
           手动指定 PR 坐标
         </Button>
       </div>
 
       <Modal
+        centered
         title="指定 PR / MR 坐标"
         open={manualOpen}
         onCancel={() => setManualOpen(false)}

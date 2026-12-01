@@ -15,6 +15,7 @@ import {
   Typography,
 } from 'antd'
 import {
+  ArrowUpOutlined,
   CheckOutlined,
   CopyOutlined,
   DeleteOutlined,
@@ -59,7 +60,7 @@ function buildSuggestions(ctx: ReviewContextData): PromptCard[] {
       }
     : {
         key: 'risk',
-        title: '这个 PR 有哪些核心风险？',
+        title: '核心风险有哪些？',
         desc: '汇总高危缺陷、边界条件与潜在回归点',
         question: '这个 PR 有哪些高危问题或潜在风险点？请引用 file:line 说明。',
       }
@@ -76,7 +77,7 @@ function buildSuggestions(ctx: ReviewContextData): PromptCard[] {
 
   const reqCard: PromptCard = {
     key: 'impact',
-    title: '改动影响面与需求达成度',
+    title: '影响面与需求复核',
     desc: '梳理核心变更链、调用方与验收项核对',
     question: '这个 PR 的主要改动影响面和需求复核结论是什么？有没有波及关键调用方？',
   }
@@ -173,34 +174,56 @@ export default function ChatPanel({
 
   return (
     <div className="assistant-main">
-      {/* 顶部 PR 上下文头 */}
-      <header className="assistant-header">
+      {/* 顶部 PR 上下文头：桌面端严守单行 52px 对齐右栏，仓库路径截断时 #号 永不丢失 */}
+      <header className={showListTrigger ? 'assistant-header compact' : 'assistant-header'}>
         {target ? (
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: t.space.sm,
-              flex: showListTrigger ? '1 1 100%' : '1 1 240px',
+              flex: showListTrigger ? '1 1 100%' : '1 1 0',
               minWidth: 0,
-              flexWrap: 'wrap',
+              flexWrap: showListTrigger ? 'wrap' : 'nowrap',
             }}
           >
-            <Tag style={{ marginInlineEnd: 0 }}>{platformLabel(target.platform)}</Tag>
-            <Typography.Text
-              strong
-              className="mono t-md"
+            <Tag style={{ marginInlineEnd: 0, flex: 'none' }}>{platformLabel(target.platform)}</Tag>
+            <div
+              title={`${target.owner}/${target.repo}#${target.number}`}
               style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
+                display: 'inline-flex',
+                alignItems: 'center',
+                minWidth: 0,
+                flex: '0 1 auto',
               }}
             >
-              {target.owner}/{target.repo}#{target.number}
-            </Typography.Text>
-            {ctx.hasReview && ctx.verdict && <VerdictBadge verdict={ctx.verdict} />}
+              <Typography.Text
+                strong
+                className="mono t-md"
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  minWidth: 0,
+                }}
+              >
+                {target.owner}/{target.repo}
+              </Typography.Text>
+              <Typography.Text
+                strong
+                className="mono t-md"
+                style={{ flex: 'none', color: t.color.accent }}
+              >
+                #{target.number}
+              </Typography.Text>
+            </div>
+            {ctx.hasReview && ctx.verdict && (
+              <span style={{ flex: 'none' }}>
+                <VerdictBadge verdict={ctx.verdict} />
+              </span>
+            )}
             {ctx.findings.length > 0 && (
-              <span className="meta-sm" style={{ whiteSpace: 'nowrap' }}>
+              <span className="meta-sm" style={{ whiteSpace: 'nowrap', flex: 'none' }}>
                 {ctx.findings.length} 条未关闭意见
               </span>
             )}
@@ -213,7 +236,7 @@ export default function ChatPanel({
           </div>
         )}
 
-        <Space size={t.space.xs} wrap>
+        <Space size={t.space.xs} wrap={showListTrigger} style={{ flex: 'none' }}>
           {showListTrigger && onOpenList && (
             <Button
               size="small"
@@ -306,7 +329,10 @@ export default function ChatPanel({
                     disabled={streaming}
                     onClick={() => triggerPrompt(item.question)}
                   >
-                    <span className="t-md t-medium">{item.title}</span>
+                    <div className="assistant-prompt-card-head">
+                      <span className="t-md t-medium">{item.title}</span>
+                      <ArrowUpOutlined className="assistant-prompt-arrow" />
+                    </div>
                     <span className="meta-sm">{item.desc}</span>
                   </button>
                 ))}

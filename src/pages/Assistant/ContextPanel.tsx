@@ -54,6 +54,7 @@ export default function ContextPanel({
   onAskPrompt,
   onCollapse,
   showCollapseBtn = true,
+  inDrawer = false,
 }: {
   target: PRTarget | null
   ctx: ReviewContextData
@@ -61,6 +62,7 @@ export default function ContextPanel({
   onAskPrompt: (prompt: string) => void
   onCollapse?: () => void
   showCollapseBtn?: boolean
+  inDrawer?: boolean
 }) {
   const nav = useNavigate()
   const [reportOpen, setReportOpen] = useState(false)
@@ -89,30 +91,24 @@ export default function ContextPanel({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <div
-        style={{
-          padding: `${t.space.md}px ${t.space.md}px ${t.space.sm}px`,
-          borderBottom: `1px solid ${t.color.borderMuted}`,
-          display: 'flex',
-          alignItems: 'center',
-          gap: t.space.xs,
-        }}
-      >
-        <Typography.Text strong className="t-sm" style={{ flex: 1 }}>
-          审查上下文
-        </Typography.Text>
-        {showCollapseBtn && onCollapse && (
-          <Tooltip title="收起上下文面板">
-            <Button
-              size="small"
-              type="text"
-              aria-label="收起上下文面板"
-              icon={<MenuUnfoldOutlined />}
-              onClick={onCollapse}
-            />
-          </Tooltip>
-        )}
-      </div>
+      {!inDrawer && (
+        <div className="assistant-panel-head">
+          <Typography.Text strong className="t-sm" style={{ flex: 1 }}>
+            审查上下文
+          </Typography.Text>
+          {showCollapseBtn && onCollapse && (
+            <Tooltip title="收起上下文面板">
+              <Button
+                size="small"
+                type="text"
+                aria-label="收起上下文面板"
+                icon={<MenuUnfoldOutlined />}
+                onClick={onCollapse}
+              />
+            </Tooltip>
+          )}
+        </div>
+      )}
 
       <div className="assistant-context-body">
         {ctx.loading ? (
@@ -347,6 +343,7 @@ export default function ContextPanel({
       </div>
 
       <Modal
+        centered
         title={`审查报告全文 · ${target.platform}/${target.owner}/${target.repo}#${target.number}`}
         open={reportOpen}
         onCancel={() => setReportOpen(false)}

@@ -1,13 +1,23 @@
 /**
- * RepoPicker —— 仓库坐标选择条（v8.7.0 控制台可用性迭代）。
+ * RepoPicker —— 仓库坐标选择条（v8.7.0 控制台可用性迭代；v9.3.0 平台仓库发现关联）。
  *
  * 平台 Select + owner/repo 级联 AutoComplete：选项来自后端 /console/options
  * 的 repos 登记面（已按租户 + token 仓库约束行过滤），同时保留自由输入
  * ——新仓库还没登记过（尚无任务/映射）时仍可直接填写，不被下拉锁死。
+ *
+ * v9.3.0：新增「从平台拉取」——平台账户凭据拉平台侧可访问仓库（admin 档，
+ * GET /console/platform-repos），勾选批量登记 tenant_repos（登记即独占），
+ * 下拉随使用增长；登记后自动回填表单坐标。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { AutoComplete, Select, Space } from 'antd'
-import { api, defaultPlatform, type ConsoleOptions } from '../api/client'
+import { AutoComplete, Button, Modal, Select, Space, Table, Tag, Tooltip, message } from 'antd'
+import { CloudDownloadOutlined } from '@ant-design/icons'
+import {
+  api,
+  defaultPlatform,
+  type ConsoleOptions,
+  type PlatformRepoView,
+} from '../api/client'
 import { PLATFORMS } from '../constants/platforms'
 import { platformLabel } from '../constants/vocab'
 import { defer, useLatestRef } from '../hooks/async'
@@ -71,7 +81,19 @@ export default function RepoPicker({
   repoWidth?: number
   disabled?: boolean
 }) {
-  const opts = useConsoleOptions()
+  // 本地持有 opts（v9.3.0）：登记成功后需强刷选项缓存并即时反映到下拉，
+  // hook 形态只管 mount 一次拉取，刷新职责收在本组件。
+  const [opts, setOpts] = useState<ConsoleOptions | null>(null)
+  useEffect(() => {
+    let alive = true
+    void loadConsoleOptions().then((o) => {
+      if (alive) setOpts(o)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
   // `?? []` 每次渲染都是新数组会让下游 useMemo 恒失效，这里单独 memo 收口。
   const repos = useMemo(() => opts?.repos ?? [], [opts?.repos])
   const platforms = opts?.platforms?.length ? opts.platforms : [...PLATFORMS]
@@ -120,6 +142,75 @@ export default function RepoPicker({
       .toLowerCase()
       .includes(input.toLowerCase())
 
+  // ---- v9.3.0 平台仓库发现 ----
+  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [discoverLoading, setDiscoverLoading] = useState(false)
+  const [discoverRows, setDiscoverRows] = useState<PlatformRepoView[]>([])
+  const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([])
+  const [registering, setRegistering] = useState(false)
+  const [keyword, setKeyword] = useState('')
+
+  const registeredSet = useMemo(() => {
+    const set = new Set<string>()
+    for (const r of repos) {
+      if (r.platform === value.platform) set.add(`${r.owner}/${r.repo}`.toLowerCase())
+    }
+    return set
+  }, [repos, value.platform])
+
+  const openDiscover = async () => {
+    if (!value.platform) {
+      message.warning('请先选择平台')
+      return
+    }
+    setDiscoverOpen(true)
+    setDiscoverLoading(true)
+    setSelectedKeys([])
+    setKeyword('')
+    try {
+      const res = await api.platformRepos(value.platform)
+      setDiscoverRows(res.repos ?? [])
+    } catch (e) {
+      message.error(`拉取失败：${e instanceof Error ? e.message : String(e)}`)
+      setDiscoverOpen(false)
+    } finally {
+      setDiscoverLoading(false)
+    }
+  }
+
+  const registerSelected = async () => {
+    if (!value.platform || selectedKeys.length === 0) return
+    setRegistering(true)
+    const picked = discoverRows.filter((r) => selectedKeys.includes(`${r.owner}/${r.repo}`))
+    try {
+      const res = await api.registerPlatformRepos({
+        platform: value.platform,
+        repos: picked.map((r) => ({ owner: r.owner, repo: r.repo })),
+      })
+      message.success(`已登记 ${res.registered} 个仓库`)
+      setDiscoverOpen(false)
+      // 强刷选项面（登记后下拉即时可见），并回填首个选中坐标。
+      const fresh = await loadConsoleOptions(true)
+      setOpts(fresh)
+      const first = picked[0]
+      if (first) changeRef.current({ platform: value.platform, owner: first.owner, repo: first.repo })
+    } catch (e) {
+      message.error(`登记失败：${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setRegistering(false)
+    }
+  }
+
+  const shownRows = useMemo(() => {
+    const kw = keyword.trim().toLowerCase()
+    if (!kw) return discoverRows
+    return discoverRows.filter(
+      (r) =>
+        r.full_name.toLowerCase().includes(kw) ||
+        (r.description ?? '').toLowerCase().includes(kw),
+    )
+  }, [discoverRows, keyword])
+
   return (
     <Space wrap size={8}>
       <Select
@@ -152,6 +243,76 @@ export default function RepoPicker({
         filterOption={filter}
         onChange={(r: string) => onChange({ ...value, repo: r })}
       />
+      <Tooltip title="从平台拉取可访问仓库并登记（admin）：登记后即可从下拉选择">
+        <Button
+          icon={<CloudDownloadOutlined />}
+          disabled={disabled}
+          onClick={() => void openDiscover()}
+        >
+          从平台拉取
+        </Button>
+      </Tooltip>
+
+      <Modal
+        title={`从 ${platformLabel(value.platform)} 拉取可访问仓库`}
+        open={discoverOpen}
+        onCancel={() => setDiscoverOpen(false)}
+        width={720}
+        footer={
+          <Space>
+            <Button onClick={() => setDiscoverOpen(false)}>关闭</Button>
+            <Button
+              type="primary"
+              loading={registering}
+              disabled={selectedKeys.length === 0}
+              onClick={() => void registerSelected()}
+            >
+              登记所选（{selectedKeys.length}）
+            </Button>
+          </Space>
+        }
+      >
+        <input
+          placeholder="搜索 owner / 仓库名 / 描述"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          style={{ marginBottom: 12, width: '100%' }}
+        />
+        <Table
+          size="small"
+          loading={discoverLoading}
+          dataSource={shownRows}
+          rowKey={(r) => `${r.owner}/${r.repo}`}
+          pagination={{ pageSize: 8, showSizeChanger: false }}
+          rowSelection={{ selectedRowKeys: selectedKeys, onChange: setSelectedKeys }}
+          onRow={(r) => ({
+            style: registeredSet.has(`${r.owner}/${r.repo}`.toLowerCase())
+              ? { opacity: 0.55 }
+              : undefined,
+          })}
+          columns={[
+            { title: '仓库', render: (_, r: PlatformRepoView) => r.full_name },
+            {
+              title: '描述',
+              ellipsis: true,
+              render: (_, r: PlatformRepoView) => r.description || '—',
+            },
+            {
+              title: '属性',
+              width: 150,
+              render: (_, r: PlatformRepoView) => (
+                <Space size={4}>
+                  {r.private && <Tag>私有</Tag>}
+                  {r.archived && <Tag>归档</Tag>}
+                  {registeredSet.has(`${r.owner}/${r.repo}`.toLowerCase()) && (
+                    <Tag color="green">已登记</Tag>
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </Modal>
     </Space>
   )
 }

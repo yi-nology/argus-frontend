@@ -601,6 +601,20 @@ export const api = {
       method: 'POST',
     }),
 
+  // ---- 平台仓库发现（/console/platform-repos；v9.3.0 关联批，admin 档） ----
+  /** 平台账户凭据拉平台侧可访问仓库（≤200，投影白名单+排序）。 */
+  platformRepos: (platform: string) =>
+    request<{ platform: string; repos: PlatformRepoView[]; total: number }>(
+      '/console/platform-repos',
+      { query: { platform } },
+    ),
+  /** 批量登记 tenant_repos 路由表（登记即独占：同坐标换租户=覆盖）。 */
+  registerPlatformRepos: (input: { platform: string; repos: { owner: string; repo: string }[] }) =>
+    request<{ registered: number; tenant: string }>('/console/platform-repos:register', {
+      method: 'POST',
+      body: input,
+    }),
+
   // ---- 意见治理（/findings）：清单 read 档，抑制/恢复 admin 档 ----
   listFindings: (query: {
     platform: string
@@ -767,4 +781,16 @@ export function subscribeEvents(onEvent: (e: TaskEvent) => void): () => void {
     stopped = true
     ctrl.abort()
   }
+}
+
+/** 平台侧仓库视图（v9.3.0 发现面投影；与后端 PlatformRepoView 对齐）。 */
+export interface PlatformRepoView {
+  platform: string
+  owner: string
+  repo: string
+  full_name: string
+  description?: string
+  default_branch?: string
+  private: boolean
+  archived: boolean
 }

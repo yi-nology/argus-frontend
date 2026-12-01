@@ -175,24 +175,13 @@ export default function ChatPanel({
     <div className="assistant-main">
       {/* 顶部 PR 上下文头 */}
       <header className="assistant-header">
-        {showListTrigger && onOpenList && (
-          <Button
-            size="small"
-            icon={<UnorderedListOutlined />}
-            onClick={onOpenList}
-            aria-label="选择 PR"
-          >
-            PR 列表
-          </Button>
-        )}
-
         {target ? (
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: t.space.sm,
-              flex: 1,
+              flex: showListTrigger ? '1 1 100%' : '1 1 240px',
               minWidth: 0,
               flexWrap: 'wrap',
             }}
@@ -211,18 +200,40 @@ export default function ChatPanel({
             </Typography.Text>
             {ctx.hasReview && ctx.verdict && <VerdictBadge verdict={ctx.verdict} />}
             {ctx.findings.length > 0 && (
-              <span className="meta-sm">{ctx.findings.length} 条未关闭意见</span>
+              <span className="meta-sm" style={{ whiteSpace: 'nowrap' }}>
+                {ctx.findings.length} 条未关闭意见
+              </span>
             )}
           </div>
         ) : (
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: showListTrigger ? '1 1 100%' : 1, minWidth: 0 }}>
             <Typography.Text strong className="t-md">
               审查问答工作台
             </Typography.Text>
           </div>
         )}
 
-        <Space size={t.space.xs}>
+        <Space size={t.space.xs} wrap>
+          {showListTrigger && onOpenList && (
+            <Button
+              size="small"
+              icon={<UnorderedListOutlined />}
+              onClick={onOpenList}
+              aria-label="选择 PR"
+            >
+              PR 列表
+            </Button>
+          )}
+          {showContextTrigger && onOpenContext && (
+            <Button
+              size="small"
+              icon={<MenuOutlined />}
+              onClick={onOpenContext}
+              aria-label="查看审查上下文"
+            >
+              审查上下文
+            </Button>
+          )}
           {target && messages.length > 0 && (
             <Popconfirm
               title="清空当前 PR 的个人问答记录？"
@@ -241,16 +252,6 @@ export default function ChatPanel({
                 清空会话
               </Button>
             </Popconfirm>
-          )}
-          {showContextTrigger && onOpenContext && (
-            <Button
-              size="small"
-              icon={<MenuOutlined />}
-              onClick={onOpenContext}
-              aria-label="查看审查上下文"
-            >
-              审查上下文
-            </Button>
           )}
         </Space>
       </header>

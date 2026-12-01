@@ -12,12 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AutoComplete, Button, Modal, Select, Space, Table, Tag, Tooltip, message } from 'antd'
 import { CloudDownloadOutlined } from '@ant-design/icons'
-import {
-  api,
-  defaultPlatform,
-  type ConsoleOptions,
-  type PlatformRepoView,
-} from '../api/client'
+import { api, defaultPlatform, type ConsoleOptions, type PlatformRepoView } from '../api/client'
 import { PLATFORMS } from '../constants/platforms'
 import { platformLabel } from '../constants/vocab'
 import { defer, useLatestRef } from '../hooks/async'
@@ -193,7 +188,8 @@ export default function RepoPicker({
       const fresh = await loadConsoleOptions(true)
       setOpts(fresh)
       const first = picked[0]
-      if (first) changeRef.current({ platform: value.platform, owner: first.owner, repo: first.repo })
+      if (first)
+        changeRef.current({ platform: value.platform, owner: first.owner, repo: first.repo })
     } catch (e) {
       message.error(`登记失败：${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -206,8 +202,7 @@ export default function RepoPicker({
     if (!kw) return discoverRows
     return discoverRows.filter(
       (r) =>
-        r.full_name.toLowerCase().includes(kw) ||
-        (r.description ?? '').toLowerCase().includes(kw),
+        r.full_name.toLowerCase().includes(kw) || (r.description ?? '').toLowerCase().includes(kw),
     )
   }, [discoverRows, keyword])
 

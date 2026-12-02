@@ -26,7 +26,13 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
-import { api, defaultPlatform, type ConsoleOptions, type PlatformRepoView } from '../../api/client'
+import {
+  api,
+  defaultPlatform,
+  selectablePlatforms,
+  type ConsoleOptions,
+  type PlatformRepoView,
+} from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { PLATFORMS } from '../../constants/platforms'
 import { platformLabel } from '../../constants/vocab'
@@ -82,7 +88,7 @@ export default function RepoDirectoryPanel({
   const [registering, setRegistering] = useState(false)
 
   const fallbackPlatform = defaultPlatform(options) || 'gitlab'
-  const platforms = options?.platforms?.length ? options.platforms : [...PLATFORMS]
+  const platforms = options ? selectablePlatforms(options) : [...PLATFORMS]
   const registeredRepos = useMemo(() => options?.repos ?? [], [options?.repos])
 
   const overrideCount = useMemo(() => items.filter((x) => x.hasOverride).length, [items])

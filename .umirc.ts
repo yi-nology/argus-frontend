@@ -55,6 +55,7 @@ export default defineConfig({
         { path: 'agents', component: '@/pages/Agents' },
         { path: 'settings/repos', component: '@/pages/RepoSettings' },
         { path: 'settings/platforms', component: '@/pages/PlatformAccounts' },
+        { path: 'settings/tenants', component: '@/pages/TenantPlatforms' },
         { path: 'invites', component: '@/pages/Invites' },
         { path: 'me', component: '@/pages/Me' },
       ],

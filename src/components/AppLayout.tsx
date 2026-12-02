@@ -17,6 +17,7 @@ import {
   AppstoreOutlined,
   MenuOutlined,
   CloudServerOutlined,
+  TeamOutlined,
 } from '@ant-design/icons'
 import { Link, Outlet, useLocation, useNavigate } from '@umijs/max'
 import { useAuth } from '../auth/AuthContext'
@@ -82,6 +83,13 @@ const NAV: NavItem[] = [
     key: '/settings/platforms',
     icon: <CloudServerOutlined />,
     label: '平台账户',
+    perm: 'manage_instance',
+    group: 'admin',
+  },
+  {
+    key: '/settings/tenants',
+    icon: <TeamOutlined />,
+    label: '租户平台',
     perm: 'manage_instance',
     group: 'admin',
   },

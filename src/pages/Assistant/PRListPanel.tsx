@@ -9,7 +9,7 @@
 import { useMemo, useState } from 'react'
 import { AutoComplete, Button, Input, Modal, Select, Space, Spin, Tooltip, Typography } from 'antd'
 import { EnterOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
-import { defaultPlatform, type ConsoleOptions } from '../../api/client'
+import { defaultPlatform, selectablePlatforms, type ConsoleOptions } from '../../api/client'
 import PRPicker from '../../components/PRPicker'
 import { StatusDot, VerdictBadge } from '../../components/Widgets'
 import { PLATFORMS } from '../../constants/platforms'
@@ -42,7 +42,7 @@ export default function PRListPanel({
   const [mNumber, setMNumber] = useState<number | null>(null)
 
   const fallbackPlatform = defaultPlatform(options) || 'gitlab'
-  const platforms = options?.platforms?.length ? options.platforms : [...PLATFORMS]
+  const platforms = options ? selectablePlatforms(options) : [...PLATFORMS]
   const repos = useMemo(() => options?.repos ?? [], [options?.repos])
 
   const pastedTarget = useMemo(

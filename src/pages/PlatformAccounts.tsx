@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   App,
   Button,
@@ -26,29 +26,13 @@ import { useAuth } from '../auth/AuthContext'
 import { useApi } from '../hooks/useApi'
 import { Panel } from '../components/Widgets'
 import { t } from '../theme/tokens'
-import { fmtTime } from '../constants/vocab'
-
-/** 平台键词表（后端 SupportedPlatforms 单源同款；type=key）。 */
-const PLATFORM_OPTIONS = [
-  { value: 'gitea', label: 'Gitea' },
-  { value: 'forgejo', label: 'Forgejo' },
-  { value: 'github', label: 'GitHub' },
-  { value: 'gitlab', label: 'GitLab' },
-  { value: 'gitee', label: 'Gitee' },
-  { value: 'gitcode', label: 'GitCode' },
-  { value: 'tencent_code', label: '腾讯工蜂' },
-]
+import { fmtTime, platformLabel } from '../constants/vocab'
 
 const TOKEN_STYLE_OPTIONS = [
   { value: '', label: '平台默认' },
   { value: 'bearer', label: 'Bearer（Authorization 头）' },
   { value: 'private', label: 'PRIVATE-TOKEN 头' },
 ]
-
-/** 平台展示名（key → 人读标签）。 */
-function platformLabel(key: string): string {
-  return PLATFORM_OPTIONS.find((o) => o.value === key)?.label || key
-}
 
 /** 连接状态点（StatusDot 视觉语言）。 */
 function TestDot({ account }: { account: PlatformAccountView }) {
@@ -85,6 +69,8 @@ export default function PlatformAccounts() {
   const { message } = App.useApp()
   const { user, can } = useAuth()
   const [editing, setEditing] = useState<PlatformAccountView | null>(null)
+  // overrideKey 非空 = 从 env 只读卡进入「覆盖为账户」，平台类型锁死。
+  const [overrideKey, setOverrideKey] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [form] = Form.useForm<FormValues>()
 
@@ -105,17 +91,53 @@ export default function PlatformAccounts() {
     { refreshDeps: [allowed], errorFallback: '平台账户加载失败' },
   )
 
+  // 可选平台键值域来自后端 /console/options（不手抄词表）。
+  const { data: platformOptions = [] } = useApi(
+    async () => {
+      const opts = await api.consoleOptions()
+      return (opts?.platforms ?? []).map((v) => ({ value: v, label: platformLabel(v) }))
+    },
+    { refreshDeps: [allowed], errorFallback: '平台词表加载失败' },
+  )
+
+  const accountKeys = new Set(accounts.filter((a) => a.source !== 'env').map((a) => a.key))
+  // 新建时可选项：尚未有 DB 账户行的平台；env-only 标「覆盖 env」。
+  const addableOptions = platformOptions
+    .filter((o) => !accountKeys.has(o.value))
+    .map((o) => {
+      const envOnly = accounts.some((a) => a.key === o.value && a.source === 'env')
+      return envOnly ? { value: o.value, label: `${o.label}（覆盖 env）` } : o
+    })
+
   const [testingKey, setTestingKey] = useState('')
 
   const openAdd = () => {
     setEditing(null)
+    setOverrideKey('')
     form.resetFields()
     form.setFieldsValue({ token_style: '', skip_tls: false, is_default: false })
     setModalOpen(true)
   }
 
+  /** env 只读卡 → 覆盖为账户：key 锁死，字段按 env 有效值预填。 */
+  const openOverride = (a: PlatformAccountView) => {
+    setEditing(null)
+    setOverrideKey(a.key)
+    form.resetFields()
+    form.setFieldsValue({
+      key: a.key,
+      name: platformLabel(a.key),
+      base_url: a.base_url,
+      token_style: a.token_style || '',
+      skip_tls: !!a.skip_tls,
+      is_default: false,
+    })
+    setModalOpen(true)
+  }
+
   const openEdit = (a: PlatformAccountView) => {
     setEditing(a)
+    setOverrideKey('')
     form.resetFields()
     form.setFieldsValue({
       key: a.key,
@@ -142,12 +164,17 @@ export default function PlatformAccounts() {
       }
       return editing
         ? api.updatePlatformAccount(editing.key, input)
-        : api.createPlatformAccount({ ...input, key: v.key })
+        : api.createPlatformAccount({ ...input, key: overrideKey || v.key })
     },
     {
       manual: true,
-      onSuccess: () => {
-        message.success(editing ? '平台账户已更新（已热生效）' : '平台账户已创建（已热生效）')
+      onSuccess: (res) => {
+        if (res?.runtime_applied === false) {
+          message.warning(res.warning || '已保存，但运行时装配失败——请检查凭据/地址')
+        } else {
+          message.success(editing ? '平台账户已更新（已热生效）' : '平台账户已创建（已热生效）')
+        }
+        if (res?.notice) message.info(res.notice)
         setModalOpen(false)
         void refresh()
       },
@@ -158,12 +185,16 @@ export default function PlatformAccounts() {
   const onDelete = (a: PlatformAccountView) => {
     Modal.confirm({
       title: `删除平台账户 ${platformLabel(a.key)}？`,
-      content: '删除后运行时即摘除该平台；env 装配的同名平台会在下次重启后恢复。',
+      content: '删除后回退 env 装配（同名 env 存在则恢复），env 不存在才摘除该平台。',
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
-          await api.deletePlatformAccount(a.key)
-          message.success('已删除')
+          const r = await api.deletePlatformAccount(a.key)
+          if (r?.runtime_applied === false) {
+            message.warning(r.hint || '已删除，但 env 回退运行时装配失败')
+          } else {
+            message.success(r?.hint || '已删除')
+          }
           void refresh()
         } catch (e) {
           message.error(errMsg(e, '删除失败'))
@@ -197,11 +228,18 @@ export default function PlatformAccounts() {
     }
   }
 
-  const modalTitle = editing ? `编辑平台账户 · ${platformLabel(editing.key)}` : '添加平台账户'
-  const tokenPlaceholder = useMemo(
-    () => (editing?.has_token ? '已配置，留空保持不变' : 'Personal Access Token'),
-    [editing],
-  )
+  const modalTitle = editing
+    ? `编辑平台账户 · ${platformLabel(editing.key)}`
+    : overrideKey
+      ? `覆盖 env 装配 · ${platformLabel(overrideKey)}`
+      : '添加平台账户'
+  const tokenPlaceholder = editing
+    ? editing.has_token
+      ? '已配置，留空保持不变'
+      : 'Personal Access Token'
+    : overrideKey
+      ? 'env 已配置，可留空继承'
+      : 'Personal Access Token'
 
   return (
     <div className="page">
@@ -211,8 +249,9 @@ export default function PlatformAccounts() {
             平台账户
           </Typography.Title>
           <Typography.Paragraph className="page-sub">
-            管理 Git 托管平台的实例地址与凭据：新建/更新即热生效（免重启），凭据只进不出
-            （界面与接口均不回显明文）。删除后 env 装配的同名平台会在下次重启后恢复。
+            实例级 Git 托管平台凭据（所有租户共享）：新建/更新即热生效（免重启），凭据只进不出
+            （界面与接口均不回显明文）。env 装配的平台以只读卡展示，可「覆盖为账户」；删除覆盖
+            会回退 env。租户可用性在「租户平台」页配置。
           </Typography.Paragraph>
         </div>
         {allowed && (
@@ -248,75 +287,97 @@ export default function PlatformAccounts() {
           )}
 
           <Row gutter={[t.space.lg, t.space.lg]}>
-            {accounts.map((a) => (
-              <Col key={a.key} xs={24} sm={12} lg={8}>
-                <Card
-                  title={
-                    <Space>
-                      <span>{a.name}</span>
-                      <Tag>{platformLabel(a.key)}</Tag>
-                      {a.is_default && <Tag color="blue">默认</Tag>}
-                    </Space>
-                  }
-                  actions={[
-                    <Button
-                      key="test"
-                      type="text"
-                      icon={<ApiOutlined />}
-                      loading={testingKey === a.key}
-                      onClick={() => void onTest(a)}
-                    >
-                      测试连接
-                    </Button>,
-                    <Button
-                      key="edit"
-                      type="text"
-                      icon={<EditOutlined />}
-                      onClick={() => openEdit(a)}
-                    >
-                      编辑
-                    </Button>,
-                    <Button
-                      key="del"
-                      type="text"
-                      danger
-                      icon={<DeleteOutlined />}
-                      onClick={() => onDelete(a)}
-                    >
-                      删除
-                    </Button>,
-                  ]}
-                >
-                  <Space orientation="vertical" size={t.space.xs} style={{ width: '100%' }}>
-                    <Typography.Text type="secondary" style={{ wordBreak: 'break-all' }}>
-                      {a.base_url || '（默认公网地址）'}
-                    </Typography.Text>
-                    <TestDot account={a} />
-                    <Space size={t.space.xs} wrap>
-                      <Tag color={a.has_token ? 'green' : 'default'}>
-                        令牌 {a.has_token ? '已配置' : '未配置'}
-                      </Tag>
-                      {a.has_write_token && <Tag color="green">写凭证已配置</Tag>}
-                      <Tag color={a.has_secret ? 'green' : 'default'}>
-                        webhook 密钥 {a.has_secret ? '已配置' : '未配置'}
-                      </Tag>
-                      {a.skip_tls && <Tag color="orange">跳过 TLS</Tag>}
-                      {a.token_style && <Tag>{a.token_style}</Tag>}
-                    </Space>
-                    {a.last_test_result && a.last_test_result !== 'ok' && (
-                      <Typography.Text type="warning" style={{ fontSize: t.font.xs }}>
-                        {a.last_test_result}
+            {accounts.map((a) => {
+              const isEnv = a.source === 'env'
+              return (
+                <Col key={a.key} xs={24} sm={12} lg={8}>
+                  <Card
+                    title={
+                      <Space wrap>
+                        <span>{isEnv ? platformLabel(a.key) : a.name}</span>
+                        <Tag>{platformLabel(a.key)}</Tag>
+                        {isEnv ? (
+                          <Tag color="cyan">env 装配</Tag>
+                        ) : (
+                          <Tag color="blue">账户覆盖</Tag>
+                        )}
+                        {!isEnv && a.env_present && <Tag>继承 env</Tag>}
+                        {a.is_default && <Tag color="gold">默认</Tag>}
+                      </Space>
+                    }
+                    actions={[
+                      <Button
+                        key="test"
+                        type="text"
+                        icon={<ApiOutlined />}
+                        loading={testingKey === a.key}
+                        onClick={() => void onTest(a)}
+                      >
+                        测试连接
+                      </Button>,
+                      isEnv ? (
+                        <Button
+                          key="override"
+                          type="text"
+                          icon={<EditOutlined />}
+                          onClick={() => openOverride(a)}
+                        >
+                          覆盖为账户
+                        </Button>
+                      ) : (
+                        <Button
+                          key="edit"
+                          type="text"
+                          icon={<EditOutlined />}
+                          onClick={() => openEdit(a)}
+                        >
+                          编辑
+                        </Button>
+                      ),
+                      !isEnv && (
+                        <Button
+                          key="del"
+                          type="text"
+                          danger
+                          icon={<DeleteOutlined />}
+                          onClick={() => onDelete(a)}
+                        >
+                          删除
+                        </Button>
+                      ),
+                    ].filter(Boolean)}
+                  >
+                    <Space orientation="vertical" size={t.space.xs} style={{ width: '100%' }}>
+                      <Typography.Text type="secondary" style={{ wordBreak: 'break-all' }}>
+                        {a.base_url || '（默认公网地址）'}
                       </Typography.Text>
-                    )}
-                    {a.updated_at && (
-                      <Typography.Text type="secondary" style={{ fontSize: t.font.xs }}>
-                        更新于 {fmtTime(a.updated_at)}
-                      </Typography.Text>
-                    )}
-                  </Space>
-                </Card>
-              </Col>
-            ))}
+                      <TestDot account={a} />
+                      <Space size={t.space.xs} wrap>
+                        <Tag color={a.has_token ? 'green' : 'default'}>
+                          令牌 {a.has_token ? '已配置' : '未配置'}
+                        </Tag>
+                        {a.has_write_token && <Tag color="green">写凭证已配置</Tag>}
+                        <Tag color={a.has_secret ? 'green' : 'default'}>
+                          webhook 密钥 {a.has_secret ? '已配置' : '未配置'}
+                        </Tag>
+                        {a.skip_tls && <Tag color="orange">跳过 TLS</Tag>}
+                        {a.token_style && <Tag>{a.token_style}</Tag>}
+                      </Space>
+                      {a.last_test_result && a.last_test_result !== 'ok' && (
+                        <Typography.Text type="warning" style={{ fontSize: t.font.xs }}>
+                          {a.last_test_result}
+                        </Typography.Text>
+                      )}
+                      {a.updated_at && (
+                        <Typography.Text type="secondary" style={{ fontSize: t.font.xs }}>
+                          更新于 {fmtTime(a.updated_at)}
+                        </Typography.Text>
+                      )}
+                    </Space>
+                  </Card>
+                </Col>
+              )
+            })}
           </Row>
         </>
       )}
@@ -337,7 +398,11 @@ export default function PlatformAccounts() {
               label="平台类型"
               rules={[{ required: true, message: '请选择平台类型' }]}
             >
-              <Select options={PLATFORM_OPTIONS} placeholder="选择 Git 托管平台" />
+              <Select
+                options={overrideKey ? platformOptions : addableOptions}
+                placeholder="选择 Git 托管平台"
+                disabled={!!overrideKey}
+              />
             </Form.Item>
           )}
           <Form.Item
@@ -348,7 +413,7 @@ export default function PlatformAccounts() {
             <Input placeholder="例如：公司 Gitea、GitHub" />
           </Form.Item>
           <Form.Item name="base_url" label="实例地址">
-            <Input placeholder="https://git.example.com（GitHub 公网可留空）" />
+            <Input placeholder="https://git.example.com（留空则继承 env / 公网默认）" />
           </Form.Item>
           <Form.Item name="token" label="访问令牌">
             <Input.Password placeholder={tokenPlaceholder} autoComplete="new-password" />

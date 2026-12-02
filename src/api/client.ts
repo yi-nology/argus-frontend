@@ -345,9 +345,19 @@ export interface ConsoleOptions {
   repos: { platform: string; owner: string; repo: string }[]
 }
 
-/** 表单默认平台：优先本部署装配面首个，回退注册全集首个，再回退空。 */
+/** 表单默认平台：优先本部署装配面首个（空集 = 无可用平台），旧服务端回退注册全集。 */
 export function defaultPlatform(opts?: ConsoleOptions | null): string {
-  return opts?.deployed_platforms?.[0] || opts?.platforms?.[0] || ''
+  if (opts?.deployed_platforms) return opts.deployed_platforms[0] || ''
+  return opts?.platforms?.[0] || ''
+}
+
+/**
+ * 下拉可选平台：优先 deployed_platforms（本部署已装配 ∩ 当前租户准入，
+ * v9.7.0 起由 /console/options 过滤），回退注册全集（旧服务端兼容）。
+ */
+export function selectablePlatforms(opts?: ConsoleOptions | null): string[] {
+  if (!opts) return []
+  return opts.deployed_platforms ?? opts.platforms ?? []
 }
 
 export function getToken(): string {
@@ -616,24 +626,42 @@ export const api = {
       { method: 'DELETE' },
     ),
 
-  // ---- 平台账户（/platforms；v8.11.0 管理面 admin 档，凭据 write-only） ----
+  // ---- 平台账户（/platforms；v8.11.0 管理面 admin 档，凭据 write-only；
+  // v9.7.0 实例级 + 合并视图） ----
   listPlatformAccounts: () =>
     request<{ platforms?: PlatformAccountView[]; total?: number }>('/platforms'),
   createPlatformAccount: (input: PlatformAccountInput) =>
-    request<{ platform?: PlatformAccountView }>('/platforms', { method: 'POST', body: input }),
+    request<PlatformAccountSaveResult>('/platforms', { method: 'POST', body: input }),
   updatePlatformAccount: (key: string, input: PlatformAccountInput) =>
-    request<{ platform?: PlatformAccountView }>(`/platforms/${encodeURIComponent(key)}`, {
+    request<PlatformAccountSaveResult>(`/platforms/${encodeURIComponent(key)}`, {
       method: 'PUT',
       body: input,
     }),
   deletePlatformAccount: (key: string) =>
-    request<{ deleted?: boolean; hint?: string }>(`/platforms/${encodeURIComponent(key)}`, {
-      method: 'DELETE',
-    }),
+    request<{
+      deleted?: boolean
+      restored_env?: boolean
+      runtime_applied?: boolean
+      hint?: string
+    }>(`/platforms/${encodeURIComponent(key)}`, { method: 'DELETE' }),
   testPlatformAccount: (key: string) =>
     request<PlatformAccountTestResult>(`/platforms/${encodeURIComponent(key)}/test`, {
       method: 'POST',
     }),
+
+  // ---- 租户平台准入（/console/tenants + /console/tenant-platforms；v9.7.0） ----
+  listTenants: () => request<{ tenants?: TenantInfo[]; total?: number }>('/console/tenants'),
+  tenantPlatformMatrix: () => request<TenantPlatformMatrix>('/console/tenant-platforms'),
+  setTenantPlatform: (tenant: string, platform: string, enabled: boolean) =>
+    request<{ tenant?: string; platform?: string; enabled?: boolean }>(
+      `/console/tenant-platforms/${encodeURIComponent(tenant)}/${encodeURIComponent(platform)}`,
+      { method: 'PUT', body: { enabled } },
+    ),
+  resetTenantPlatform: (tenant: string, platform: string) =>
+    request<{ tenant?: string; platform?: string; deleted?: boolean }>(
+      `/console/tenant-platforms/${encodeURIComponent(tenant)}/${encodeURIComponent(platform)}`,
+      { method: 'DELETE' },
+    ),
 
   // ---- 平台仓库发现（/console/platform-repos；v9.3.0 关联批，admin 档） ----
   /** 平台账户凭据拉平台侧可访问仓库（≤200，投影白名单+排序）。 */
@@ -718,6 +746,10 @@ export interface PlatformAccountView {
   token_style?: string
   skip_tls?: boolean
   is_default?: boolean
+  /** account=DB 账户行（可编辑/删除）；env=仅 env 装配（只读可测试）。 */
+  source?: 'account' | 'env'
+  /** 同名 env 装配是否存在（账户卡片显示「继承 env」）。 */
+  env_present?: boolean
   has_token?: boolean
   has_write_token?: boolean
   has_secret?: boolean
@@ -726,7 +758,16 @@ export interface PlatformAccountView {
   updated_at?: string
 }
 
-/** 平台账户写侧入参：凭据字段留空=保持原值（新建 token 必填）。 */
+/** 平台账户写后回执：runtime_applied=false 时 warning 说明运行时未生效原因。 */
+export interface PlatformAccountSaveResult {
+  platform?: PlatformAccountView
+  runtime_applied?: boolean
+  warning?: string
+  /** 新平台默认对租户关闭的提示（基线快照语义）。 */
+  notice?: string
+}
+
+/** 平台账户写侧入参：凭据字段留空=保持原值（新建 token 必填；env 已有凭证时可留空继承）。 */
 export interface PlatformAccountInput {
   key?: string
   name: string
@@ -748,6 +789,34 @@ export interface PlatformAccountTestResult {
   can_read_cr?: boolean
   can_write_cr?: boolean
   can_webhook?: boolean
+}
+
+/** 租户平台准入矩阵（v9.7.0）：profile 强制 > 显式开关 > 基线快照。 */
+export interface TenantInfo {
+  id: string
+  profile?: boolean
+  profile_platforms?: string[]
+}
+
+export interface TenantPlatformCell {
+  enabled: boolean
+  /** true=来自 tenant_platform_overrides 显式开关。 */
+  explicit: boolean
+  /** true=profile 强制启用（开关不可改）。 */
+  forced: boolean
+}
+
+export interface TenantPlatformRow {
+  id: string
+  profile_platforms?: string[]
+  cells: Record<string, TenantPlatformCell>
+}
+
+export interface TenantPlatformMatrix {
+  platforms: string[]
+  baseline: string[]
+  baseline_captured: boolean
+  tenants: TenantPlatformRow[]
 }
 
 /**

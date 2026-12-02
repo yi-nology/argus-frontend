@@ -12,7 +12,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AutoComplete, Button, Modal, Select, Space, Table, Tag, Tooltip, message } from 'antd'
 import { CloudDownloadOutlined } from '@ant-design/icons'
-import { api, defaultPlatform, type ConsoleOptions, type PlatformRepoView } from '../api/client'
+import {
+  api,
+  defaultPlatform,
+  selectablePlatforms,
+  type ConsoleOptions,
+  type PlatformRepoView,
+} from '../api/client'
 import { PLATFORMS } from '../constants/platforms'
 import { platformLabel } from '../constants/vocab'
 import { useAuth } from '../auth/AuthContext'
@@ -95,7 +101,7 @@ export default function RepoPicker({
 
   // `?? []` 每次渲染都是新数组会让下游 useMemo 恒失效，这里单独 memo 收口。
   const repos = useMemo(() => opts?.repos ?? [], [opts?.repos])
-  const platforms = opts?.platforms?.length ? opts.platforms : [...PLATFORMS]
+  const platforms = opts ? selectablePlatforms(opts) : [...PLATFORMS]
 
   // 选项面晚于页面挂载到达时回填默认平台（否则父级坐标一直缺 platform，
   // 用户看似选了平台却校验不过）。回调/坐标走 ref 取最新值，effect 只跟

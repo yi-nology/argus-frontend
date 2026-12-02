@@ -61,10 +61,10 @@ export const PRESETS: { label: string; desc: string; values: Partial<FormState> 
 ]
 
 export const REPORT_MODES = [
-  { label: '跟随部署默认（detailed）', value: '' },
-  { label: 'simple（仅合入决策简报）', value: 'simple' },
-  { label: 'detailed（深度报告，现行为）', value: 'detailed' },
-  { label: 'both（简报 + 深度报告）', value: 'both' },
+  { label: '跟随部署默认', value: '' },
+  { label: 'simple — 仅合入决策简报（决策者）', value: 'simple' },
+  { label: 'detailed — 深度技术评审（作者）', value: 'detailed' },
+  { label: 'both — 简报 + 深度报告（推荐团队）', value: 'both' },
 ]
 
 export const REPORT_TEMPLATES = [

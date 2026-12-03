@@ -3,7 +3,9 @@
  * 信封 {code,data,message,trace_id}；Bearer 会话/静态 token。
  */
 
-const API_BASE = (__ARGUS_API_BASE__ || '/api').replace(/\/$/, '')
+const API_BASE = (
+  typeof __ARGUS_API_BASE__ !== 'undefined' && __ARGUS_API_BASE__ ? __ARGUS_API_BASE__ : '/api'
+).replace(/\/$/, '')
 
 const TOKEN_KEY = 'argus.token'
 const USER_KEY = 'argus.user'
@@ -23,6 +25,7 @@ export interface Me {
   username: string
   role: string
   scope: string
+  tenant?: string
   permissions?: PermissionBits
   user_id?: string
 }
@@ -59,13 +62,12 @@ export interface TaskRow {
 }
 
 /**
- * 任务 API 是 thrift camelCase（taskId/headSha/createdAt/replyState…），页面按
- * snake_case 消费；在客户端边界归一，避免各页重复判空（曾致列表点开
- * /tasks/undefined）。
+ * 统一将后端 unix 秒时间戳转为带 Z 的完整 ISO-8601 UTC 串，交由 dayjs 按浏览器本地时区渲染
+ * （修复此前截掉尾 Z 导致国内时区静默早 8 小时的缺陷）。
  */
-function tsText(v: unknown): string | undefined {
+export function tsText(v: unknown): string | undefined {
   if (typeof v === 'number' && v > 0) {
-    return new Date(v * 1000).toISOString().slice(0, 19).replace('T', ' ')
+    return new Date(v * 1000).toISOString()
   }
   if (typeof v === 'string' && v !== '') return v
   return undefined
@@ -251,11 +253,33 @@ export interface FixPushResult {
   fix_status?: string
 }
 
-/** 实例成员（GET /auth/members，v8.8.0；admin 面，无凭证字段）。 */
+/** 实例成员（GET /auth/members，admin 面，无凭证字段）。 */
 export interface MemberRow {
   username: string
   role: string
+  disabled?: boolean
   created_at?: number
+  updated_at?: number
+}
+
+/** 审计日志条目（GET /console/audits，admin / auditor 面）。 */
+export interface AuditEntry {
+  id: number
+  action: string
+  tenant: string
+  operator: string
+  operator_role?: string
+  operator_fp?: string
+  client_ip?: string
+  user_agent?: string
+  detail: string
+  created_at: number
+}
+
+export interface AuditListRes {
+  entries: AuditEntry[]
+  has_more: boolean
+  next_before_id: number
 }
 
 /** 仓库 PR/MR 行（GET /repos/crs，v8.8.1；平台 ChangeRequest 面）。 */
@@ -379,13 +403,35 @@ export function setCachedUser(u: Me | null): void {
   else localStorage.removeItem(USER_KEY)
 }
 
+const unauthorizedListeners = new Set<() => void>()
+
+/** 订阅全局 401 会话失效通知（由 AuthProvider 注册，避免页面停留在满屏 401 报错态）。 */
+export function onUnauthorized(cb: () => void): () => void {
+  unauthorizedListeners.add(cb)
+  return () => {
+    unauthorizedListeners.delete(cb)
+  }
+}
+
+function notifyUnauthorized(): void {
+  for (const cb of unauthorizedListeners) {
+    try {
+      cb()
+    } catch {
+      /* 单 listener 异常不影响其余通知 */
+    }
+  }
+}
+
 export class ApiError extends Error {
   status: number
   code?: number
-  constructor(status: number, code: number | undefined, message: string) {
+  traceId?: string
+  constructor(status: number, code: number | undefined, message: string, traceId?: string) {
     super(message || `HTTP ${status}`)
     this.status = status
     this.code = code
+    this.traceId = traceId
   }
 }
 
@@ -394,12 +440,38 @@ export function isApiError(e: unknown): e is ApiError {
   return e instanceof ApiError
 }
 
-/** 异常 → 可展示文案（避免各页手写 `e?.message || '...'` 的 any 断言）。 */
+/** 异常 → 面向用户的清晰中文文案（屏蔽 Failed to fetch / 原始网关码，保留可复制追踪号）。 */
 export function errMsg(e: unknown, fallback: string): string {
-  if (isApiError(e)) return e.message
-  if (e instanceof Error && e.message) return e.message
+  if (isApiError(e)) {
+    const suffix = e.traceId ? `（追踪号 ${e.traceId}）` : ''
+    if (e.status === 401) return `登录状态已过期，请重新登录${suffix}`
+    if (e.status === 403 && /^HTTP\s+403$/i.test(e.message)) {
+      return `当前账号无权执行该操作${suffix}`
+    }
+    if (e.status === 429 && /^HTTP\s+429$/i.test(e.message)) {
+      return `请求过于频繁，请稍后重试${suffix}`
+    }
+    if (e.status === 502 || e.status === 503 || e.status === 504) {
+      return `服务暂时不可达（HTTP ${e.status}），请稍后重试${suffix}`
+    }
+    if (/^HTTP\s+\d+$/i.test(e.message)) {
+      return `${fallback}（HTTP ${e.status}）${suffix}`
+    }
+    return `${e.message}${suffix}`
+  }
+  if (e instanceof Error) {
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') {
+      return `${fallback}（请求超时，请检查网络或稍后重试）`
+    }
+    if (/failed to fetch|networkerror|load failed/i.test(e.message)) {
+      return `${fallback}（网络连接异常或服务不可达）`
+    }
+    if (e.message) return e.message
+  }
   return fallback
 }
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 
 async function request<T>(
   path: string,
@@ -407,6 +479,7 @@ async function request<T>(
     method?: string
     body?: unknown
     query?: Record<string, string | number | boolean | undefined | null>
+    timeoutMs?: number
   } = {},
 ): Promise<T> {
   const url = new URL(API_BASE + path, window.location.origin)
@@ -420,11 +493,20 @@ async function request<T>(
   if (tok) headers.Authorization = `Bearer ${tok}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
 
-  const res = await fetch(url.toString(), {
-    method: opts.method || 'GET',
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  })
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(new DOMException('timeout', 'TimeoutError')), timeoutMs)
+  let res: Response
+  try {
+    res = await fetch(url.toString(), {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: ctrl.signal,
+    })
+  } finally {
+    clearTimeout(timer)
+  }
   const text = await res.text()
   let json: unknown = null
   try {
@@ -432,18 +514,19 @@ async function request<T>(
   } catch {
     /* 非 JSON */
   }
-  const payload = json as { code?: number; data?: unknown; message?: string } | null
+  const payload = json as { code?: number; data?: unknown; message?: string; trace_id?: string } | null
+  const traceId = payload?.trace_id || res.headers.get('X-Trace-Id') || undefined
   if (!res.ok) {
-    // 非 JSON 错误体不能整段进文案：HTML 错误页（代理打偏/网关页）原样进 Alert
-    // 不可读，还把加载失败伪装成页面自身故障。JSON 的 message 优先；纯文本错误
-    // 透出；HTML 落 HTTP 状态码（ApiError 空消息兜底同款）。
+    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/accept-invite' && getToken()) {
+      notifyUnauthorized()
+    }
     const raw = text.trim()
     const msg = payload?.message || (!raw.startsWith('<') ? raw : '') || `HTTP ${res.status}`
-    throw new ApiError(res.status, payload?.code, msg)
+    throw new ApiError(res.status, payload?.code, msg, traceId)
   }
   if (payload && typeof payload === 'object' && 'code' in payload && 'data' in payload) {
     if (payload.code !== 0 && payload.code !== 200) {
-      throw new ApiError(res.status, payload.code, payload.message || '请求失败')
+      throw new ApiError(res.status, payload.code, payload.message || '请求失败', traceId)
     }
     return payload.data as T
   }
@@ -453,6 +536,17 @@ async function request<T>(
 export const api = {
   login: (username: string, password: string) =>
     request<LoginRes>('/auth/login', { method: 'POST', body: { username, password } }),
+  /** 企业 SSO 公开状态探测（零密钥外泄，登录页据此决定是否渲染 SSO 按钮）。 */
+  ssoConfig: () =>
+    request<{ enabled: boolean; provider?: string; display_name?: string }>('/auth/sso/config'),
+  /** SSO 登录回调一次性换票（真实会话令牌绝不暴露在 URL 中）。 */
+  ssoExchange: (code: string) =>
+    request<LoginRes>('/auth/sso/exchange', { method: 'POST', body: { code } }),
+  /** 获取 SSO 登录入口地址（站内相对回跳路径作为 redirect 参数）。 */
+  ssoLoginUrl: (redirect?: string) => {
+    const q = redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''
+    return `${API_BASE}/auth/sso/login${q}`
+  },
   logout: () => request<{ revoked: boolean }>('/auth/logout', { method: 'POST', body: {} }),
   me: () => request<Me>('/auth/me'),
   createInvite: (payload: { role: string; username?: string; ttl_hours?: number }) =>
@@ -480,6 +574,53 @@ export const api = {
     const arr = Array.isArray(res) ? res : (res?.tasks ?? [])
     return arr.map(normalizeTask)
   },
+  /** 控制台真分页任务列表（GET /console/tasks，返回精确 total 与分页任务）。 */
+  listTasksPaged: async (query?: {
+    status?: string
+    limit?: number
+    offset?: number
+    platform?: string
+    owner?: string
+    repo?: string
+    kind?: string
+    q?: string
+  }) => {
+    const res = await request<{ tasks?: TaskRow[]; total?: number; limit?: number; offset?: number }>(
+      '/console/tasks',
+      { query },
+    )
+    return {
+      tasks: (res?.tasks ?? []).map(normalizeTask),
+      total: res?.total ?? 0,
+      limit: res?.limit ?? query?.limit ?? 20,
+      offset: res?.offset ?? query?.offset ?? 0,
+    }
+  },
+  /** 批量抑制误报意见（单批 ≤ 100 条）。 */
+  batchSuppressFindings: (
+    items: {
+      platform: string
+      owner: string
+      repo: string
+      number: string
+      fingerprint: string
+      comment?: string
+    }[],
+  ) =>
+    request<{ total: number; matched: number; skipped: number }>('/console/findings/batch-suppress', {
+      method: 'POST',
+      body: { items },
+    }),
+  /** 批量裁决高危修复审批单（单批 ≤ 50 张）。 */
+  batchDecideFixApprovals: (payload: {
+    ids: string[]
+    decision: 'approved' | 'rejected'
+    reason?: string
+  }) =>
+    request<{ total: number; decided: number; skipped: number }>('/console/fix-approvals/batch-decide', {
+      method: 'POST',
+      body: payload,
+    }),
   getTask: async (id: string) =>
     normalizeTask(await request<TaskRow>(`/tasks/${encodeURIComponent(id)}`)),
   getTaskStages: (id: string) =>
@@ -505,10 +646,79 @@ export const api = {
   usageMonthly: () => request<UsageMonthly>('/usage/monthly'),
   /** 控制台下拉选项单源（platforms/kinds/statuses/repos；v8.7.0）。 */
   consoleOptions: () => request<ConsoleOptions>('/console/options'),
-  /** 实例成员清单（admin；v8.8.0）。 */
+  /** 实例成员清单（admin；含 disabled 启停态）。 */
   members: () => request<{ members?: MemberRow[] }>('/auth/members'),
   /** 邀请历史（admin；v8.8.2）。 */
   inviteHistory: () => request<{ invites?: InviteRow[] }>('/auth/invites/history'),
+  /** 当前会话用户修改自身密码（同时吊销其他活跃会话）。 */
+  changeOwnPassword: (payload: { old_password: string; new_password: string }) =>
+    request<{ changed: boolean; username: string }>('/auth/password', {
+      method: 'POST',
+      body: payload,
+    }),
+  /** 管理员停用或恢复成员账号（停用即刻强踢全部活跃会话）。 */
+  setMemberDisabled: (username: string, disabled: boolean) =>
+    request<{ username: string; disabled: boolean; revoked_sessions: number }>(
+      `/auth/members/${encodeURIComponent(username)}/status`,
+      { method: 'PUT', body: { disabled } },
+    ),
+  /** 管理员修改成员角色（同时强踢活跃会话刷新权限）。 */
+  updateMemberRole: (username: string, role: string) =>
+    request<{ username: string; role: string; revoked_sessions: number }>(
+      `/auth/members/${encodeURIComponent(username)}/role`,
+      { method: 'PUT', body: { role } },
+    ),
+  /** 管理员重置成员密码（留空由服务端生成 16 位高强度随机密码并一次性回显）。 */
+  resetMemberPassword: (username: string, new_password?: string) =>
+    request<{ username: string; reset: boolean; temporary_password?: string }>(
+      `/auth/members/${encodeURIComponent(username)}/reset-password`,
+      { method: 'POST', body: new_password ? { new_password } : {} },
+    ),
+  /** 管理员强制踢出成员全部活跃会话。 */
+  revokeMemberSessions: (username: string) =>
+    request<{ username: string; revoked_sessions: number }>(
+      `/auth/members/${encodeURIComponent(username)}/revoke-sessions`,
+      { method: 'POST', body: {} },
+    ),
+  /** 管理员撤销未使用的待接受邀请。 */
+  revokeInvite: (inviteId: string) =>
+    request<{ invite_id: string; revoked: boolean }>(
+      `/auth/invites/${encodeURIComponent(inviteId)}`,
+      { method: 'DELETE' },
+    ),
+  /** 企业审计日志查询（支持游标翻页与关键字检索；admin / auditor 可读）。 */
+  listAudits: (query?: {
+    action?: string
+    keyword?: string
+    since?: number
+    until?: number
+    before_id?: number
+    limit?: number
+  }) => request<AuditListRes>('/console/audits', { query }),
+  /** 合规审计日志导出（携带 Bearer 鉴权拉取文件 Blob，避免把令牌拼进 URL）。 */
+  exportAuditsBlob: async (query: {
+    format: 'csv' | 'json'
+    action?: string
+    keyword?: string
+    since?: number
+    until?: number
+  }): Promise<{ blob: Blob; filename: string }> => {
+    const url = new URL(API_BASE + '/console/audits/export', window.location.origin)
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
+    }
+    const headers: Record<string, string> = {}
+    const tok = getToken()
+    if (tok) headers.Authorization = `Bearer ${tok}`
+    const res = await fetch(url.toString(), { method: 'GET', headers })
+    if (!res.ok) {
+      throw new ApiError(res.status, res.status, `导出失败（HTTP ${res.status}）`)
+    }
+    const cd = res.headers.get('Content-Disposition') || ''
+    const m = cd.match(/filename="([^"]+)"/)
+    const filename = m ? m[1] : `argus-audit.${query.format}`
+    return { blob: await res.blob(), filename }
+  },
   /** 插件清单（可选仓库三元组；三参全传附 .reviewagents.yaml 生效视图）。 */
   listAgents: (query?: { platform?: string; owner?: string; repo?: string }) =>
     request<{ agents?: AgentManifest[]; repo_config?: RepoConfigView }>('/agents', {
@@ -820,30 +1030,38 @@ export interface TenantPlatformMatrix {
 }
 
 /**
- * subscribeEvents —— /events SSE 订阅（v8.8.2 控制台实时刷新）。
- *
- * EventSource 不能带 Authorization 头，这里用 fetch + ReadableStream 手工分帧
- * （event:/data: 行，空行分帧；": " 注释保活帧忽略）。返回退订函数（abort）。
- *
- * 断线自动重连：服务端滚动重启/网络抖动后指数退避重试（1s 起倍增，封顶 30s）；
- * 流有字节流动即视为健康并重置退避（保活帧也算）。手动退订后不再重连。
+ * subscribeEvents —— 应用级共享单路 /events SSE 订阅（引用计数复用）。
+ * - 整个浏览器标签页无论挂载多少组件只维持 1 条 SSE 长连接，避免 HTTP/1.1 占满并发池；
+ * - 遇到 401 立即停止重连并广播 notifyUnauthorized()，不再每 30s 死循环轰炸服务端。
  */
 const SSE_RETRY_INITIAL_MS = 1_000
 const SSE_RETRY_MAX_MS = 30_000
 
-export function subscribeEvents(onEvent: (e: TaskEvent) => void): () => void {
+const sseListeners = new Set<(e: TaskEvent) => void>()
+let sseCtrl: AbortController | null = null
+let sseActive = false
+
+function startSharedSSE(): void {
+  if (sseActive) return
+  sseActive = true
   const ctrl = new AbortController()
-  let stopped = false
-  let retryMs = SSE_RETRY_INITIAL_MS
+  sseCtrl = ctrl
 
   const connect = async () => {
+    let retryMs = SSE_RETRY_INITIAL_MS
     for (;;) {
-      if (stopped) return
+      if (!sseActive || ctrl.signal.aborted || sseListeners.size === 0) break
+      const tok = getToken()
+      if (!tok) break
       try {
-        const headers: Record<string, string> = { Accept: 'text/event-stream' }
-        const tok = getToken()
-        if (tok) headers.Authorization = `Bearer ${tok}`
-        const res = await fetch(`${API_BASE}/events`, { headers, signal: ctrl.signal })
+        const res = await fetch(`${API_BASE}/events`, {
+          headers: { Accept: 'text/event-stream', Authorization: `Bearer ${tok}` },
+          signal: ctrl.signal,
+        })
+        if (res.status === 401) {
+          notifyUnauthorized()
+          break
+        }
         if (!res.ok || !res.body) throw new Error(`events ${res.status}`)
         const reader = res.body.getReader()
         const dec = new TextDecoder()
@@ -851,7 +1069,7 @@ export function subscribeEvents(onEvent: (e: TaskEvent) => void): () => void {
         for (;;) {
           const { done, value } = await reader.read()
           if (done) break
-          if (value?.length) retryMs = SSE_RETRY_INITIAL_MS // 流动中=健康，退避归零
+          if (value?.length) retryMs = SSE_RETRY_INITIAL_MS
           buf += dec.decode(value, { stream: true })
           let idx = buf.indexOf('\n\n')
           while (idx >= 0) {
@@ -863,7 +1081,8 @@ export function subscribeEvents(onEvent: (e: TaskEvent) => void): () => void {
             }
             if (data) {
               try {
-                onEvent(JSON.parse(data) as TaskEvent)
+                const ev = JSON.parse(data) as TaskEvent
+                for (const fn of sseListeners) fn(ev)
               } catch {
                 /* 非 JSON 帧（保活等）忽略 */
               }
@@ -872,18 +1091,34 @@ export function subscribeEvents(onEvent: (e: TaskEvent) => void): () => void {
           }
         }
       } catch {
-        /* abort / 网络中断：落到下方重连判定 */
+        /* abort / 网络中断：下方判断是否继续退避重连 */
       }
-      // 主动退订（abort）不再重连；异常结束/服务端主动断开则按退避重试。
-      if (stopped || ctrl.signal.aborted) return
+      if (!sseActive || ctrl.signal.aborted || sseListeners.size === 0) break
       await new Promise((resolve) => setTimeout(resolve, retryMs))
       retryMs = Math.min(retryMs * 2, SSE_RETRY_MAX_MS)
     }
+    if (sseCtrl === ctrl) {
+      sseActive = false
+      sseCtrl = null
+    }
   }
   void connect()
+}
+
+function stopSharedSSE(): void {
+  sseActive = false
+  if (sseCtrl) {
+    sseCtrl.abort()
+    sseCtrl = null
+  }
+}
+
+export function subscribeEvents(onEvent: (e: TaskEvent) => void): () => void {
+  sseListeners.add(onEvent)
+  startSharedSSE()
   return () => {
-    stopped = true
-    ctrl.abort()
+    sseListeners.delete(onEvent)
+    if (sseListeners.size === 0) stopSharedSSE()
   }
 }
 

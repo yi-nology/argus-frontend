@@ -1,0 +1,75 @@
+# argus-frontend Nginx 运行时模板（官方 nginx:1.27-alpine /etc/nginx/templates 自动 envsubst）。
+# ARGUS_UPSTREAM 默认 argus:8899，客户自定义 Helm Release / Service 名时只需覆盖环境变量即可，
+# 不再因写死 upstream "argus" 导致启动报错退出。
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # 企业安全基线响应头 + 隐藏版本号 + 静态资源压缩
+    server_tokens off;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    gzip on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    # SPA history 路由兜底
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # SSE 事件流：关闭代理缓冲与缓存，确保实时推送与保活帧即时到达
+    location = /api/events {
+        proxy_pass http://${ARGUS_UPSTREAM}/events;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # 控制台流式问答 SSE
+    location = /api/ask/stream {
+        proxy_pass http://${ARGUS_UPSTREAM}/ask/stream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # 普通 API 反代：剥离 /api 前缀
+    location ^~ /api/ {
+        proxy_pass http://${ARGUS_UPSTREAM}/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # 带内容指纹的静态构建产物长缓存
+    location ~* "\.[a-f0-9]{8}\.(?:js|css)$" {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # index.html 禁止强缓存，保证发版即时生效
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+}

@@ -8,6 +8,7 @@
 import { XMarkdown } from '@ant-design/x-markdown'
 import type { ComponentProps } from '@ant-design/x-markdown'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useThemeMode } from '../theme/useThemeMode'
 
 /** 代码字面量提取（XMarkdown 的 code children 是文本/元素混合树）。 */
 function codeText(node: ReactNode): string {
@@ -20,37 +21,44 @@ function codeText(node: ReactNode): string {
   return ''
 }
 
-// mermaid 单例初始化（模块级 promise：多次渲染只 init 一次）。
-let mermaidReady: Promise<typeof import('mermaid').default> | null = null
-function loadMermaid() {
-  if (!mermaidReady) {
-    mermaidReady = import('mermaid').then((m) => {
-      m.default.initialize({
-        startOnLoad: false,
-        theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral',
-        securityLevel: 'strict',
-      })
-      return m.default
-    })
+let mermaidModPromise: Promise<typeof import('mermaid').default> | null = null
+let mermaidThemeApplied: 'dark' | 'neutral' | null = null
+
+async function loadMermaid(isDark: boolean) {
+  if (!mermaidModPromise) {
+    mermaidModPromise = import('mermaid').then((m) => m.default)
   }
-  return mermaidReady
+  const mermaid = await mermaidModPromise
+  const wantTheme = isDark ? 'dark' : 'neutral'
+  if (mermaidThemeApplied !== wantTheme) {
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: wantTheme,
+      securityLevel: 'strict',
+    })
+    mermaidThemeApplied = wantTheme
+  }
+  return mermaid
 }
 
-/** Mermaid 渲染块：源码进、SVG 出；失败回退源码（图挂不吞内容）。 */
+/** Mermaid 渲染块：随明暗主题动态重新渲染，失败回退源码。 */
 function MermaidBlock({ source }: { source: string }) {
+  const mode = useThemeMode()
   const host = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let alive = true
     ;(async () => {
       try {
-        const mermaid = await loadMermaid()
-        // 防并行同 id：每次渲染唯一 id
+        const mermaid = await loadMermaid(mode === 'dark')
         const { svg } = await mermaid.render(
           `mmd-${Math.random().toString(36).slice(2, 10)}`,
           source,
         )
-        if (alive && host.current) host.current.innerHTML = svg
+        if (alive && host.current) {
+          host.current.innerHTML = svg
+          setFailed(false)
+        }
       } catch {
         if (alive) setFailed(true)
       }
@@ -58,7 +66,7 @@ function MermaidBlock({ source }: { source: string }) {
     return () => {
       alive = false
     }
-  }, [source])
+  }, [source, mode])
 
   if (failed) {
     return (

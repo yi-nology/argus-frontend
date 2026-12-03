@@ -103,6 +103,12 @@ export interface Palette {
   sevLowSubtle: string
   sevInfo: string
   sevInfoSubtle: string
+  codeKeyword: string
+  codeString: string
+  codeComment: string
+  codeNumber: string
+  codeTitle: string
+  codeAttr: string
 }
 
 /** 浅色主基调：GitHub / Stripe 一路的中性表面坡度 + 单一强调蓝。 */
@@ -115,7 +121,7 @@ export const paletteLight: Palette = {
   borderMuted: '#e4e8ee',
   text: '#1f2328',
   textMuted: '#59636e',
-  textSubtle: '#78828f',
+  textSubtle: '#656d76',
   accent: '#0969da',
   accentSubtle: '#eef4fd',
   success: '#1a7f37',
@@ -136,19 +142,25 @@ export const paletteLight: Palette = {
   sevLowSubtle: '#ddf4ff',
   sevInfo: '#59636e',
   sevInfoSubtle: '#eef1f5',
+  codeKeyword: '#cf222e',
+  codeString: '#0a3069',
+  codeComment: '#6e7781',
+  codeNumber: '#0550ae',
+  codeTitle: '#8250df',
+  codeAttr: '#953800',
 }
 
-/** 暗色：随系统切换，与浅色共用同一套语义名。 */
+/** 暗色：提升次要文本对比度达 WCAG AA，并配套语义语法高亮色板。 */
 export const paletteDark: Palette = {
   canvas: '#0d1117',
   surface: '#161b22',
   surfaceSubtle: '#21262d',
   surfaceMuted: '#1c2128',
   border: '#30363d',
-  borderMuted: '#21262d',
+  borderMuted: '#262c36',
   text: '#e6edf3',
-  textMuted: '#8b949e',
-  textSubtle: '#6e7681',
+  textMuted: '#9da7b3',
+  textSubtle: '#848d97',
   accent: '#4493f8',
   accentSubtle: '#121d2f',
   success: '#3fb950',
@@ -167,8 +179,14 @@ export const paletteDark: Palette = {
   sevMediumSubtle: '#272115',
   sevLow: '#4493f8',
   sevLowSubtle: '#121d2f',
-  sevInfo: '#8b949e',
+  sevInfo: '#9da7b3',
   sevInfoSubtle: '#21262d',
+  codeKeyword: '#ff7b72',
+  codeString: '#a5d6ff',
+  codeComment: '#8b949e',
+  codeNumber: '#79c0ff',
+  codeTitle: '#d2a8ff',
+  codeAttr: '#ffa657',
 }
 
 /** 颜色引用：组件写这些，永远拿到 `var(--color-xxx)`，自动跟随主题。 */

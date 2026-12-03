@@ -57,10 +57,12 @@ export default defineConfig({
         { path: 'settings/platforms', component: '@/pages/PlatformAccounts' },
         { path: 'settings/tenants', component: '@/pages/TenantPlatforms' },
         { path: 'invites', component: '@/pages/Invites' },
+        { path: 'audit', component: '@/pages/AuditLog' },
         { path: 'me', component: '@/pages/Me' },
+        { path: '*', component: '@/pages/NotFound' },
       ],
     },
-    { path: '*', redirect: '/dashboard' },
+    { path: '*', component: '@/pages/NotFound' },
   ],
   npmClient: 'npm',
 })

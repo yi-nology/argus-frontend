@@ -1213,3 +1213,65 @@ body {
 .page-head .page-sub {
   margin-bottom: 0;
 }
+
+/* 路径 + 行号展示防数字被劈断（如 upgrade.sh:118 不可拆成 11 / 8） */
+.file-loc {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+/* 代码语法高亮（highlight.js 语义映射，明暗双套由 tokens.ts 注入 CSS 变量，零裸色值） */
+.hljs {
+  color: var(--color-text);
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--color-code-comment);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-subst,
+.hljs-type {
+  color: var(--color-code-keyword);
+  font-weight: 500;
+}
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--color-code-string);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag .hljs-attr {
+  color: var(--color-code-number);
+}
+.hljs-title,
+.hljs-section,
+.hljs-selector-id,
+.hljs-title.function_,
+.hljs-title.class_ {
+  color: var(--color-code-title);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--color-code-attr);
+}
+.hljs-deletion {
+  color: var(--color-danger);
+}
+
+/* 侧栏导航项悬浮反馈 */
+.nav-link:hover {
+  background: var(--color-surface-subtle) !important;
+  color: var(--color-text) !important;
+}
+

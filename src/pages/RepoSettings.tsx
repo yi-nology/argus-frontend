@@ -49,7 +49,11 @@ function parseRepoFromParams(params: URLSearchParams): Coords | null {
 export default function RepoSettings() {
   const { message, modal } = App.useApp()
   const { user, can } = useAuth()
-  const canEdit = !user?.permissions || user.scope === 'admin' || can('manage_instance') || can('manage_membership')
+  const canEdit =
+    !user?.permissions ||
+    user.scope === 'admin' ||
+    can('manage_instance') ||
+    can('manage_membership')
   const [params, setParams] = useSearchParams()
 
   const [opts, setOpts] = useState<ConsoleOptions | null>(null)
@@ -230,7 +234,10 @@ export default function RepoSettings() {
       const doSwitch = () => {
         setSelected(next)
         setDirty(false)
-        setParams({ platform: next.platform, owner: next.owner, repo: next.repo }, { replace: true })
+        setParams(
+          { platform: next.platform, owner: next.owner, repo: next.repo },
+          { replace: true },
+        )
         setSiderOpen(false)
       }
       if (dirty) {

@@ -200,7 +200,8 @@ export default function Agents() {
             插件能力
           </Typography.Title>
           <Typography.Paragraph className="page-sub">
-            已装配 {agents.length} 个审查插件（{enabledCount} 个启用），管理员切换开关后全局实时生效。选择具体仓库可预览仓内{' '}
+            已装配 {agents.length} 个审查插件（{enabledCount}{' '}
+            个启用），管理员切换开关后全局实时生效。选择具体仓库可预览仓内{' '}
             <span className="mono">.reviewagents.yaml</span> 生效规则。
           </Typography.Paragraph>
         </div>

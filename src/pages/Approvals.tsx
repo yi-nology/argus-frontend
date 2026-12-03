@@ -203,9 +203,7 @@ export default function Approvals() {
               <span>高危修复审批清单</span>
               <Tag style={{ marginInlineEnd: 0 }}>共 {tickets.length} 项</Tag>
               {data?.approvals.head_sha && (
-                <span className="mono meta-sm">
-                  提交 {data.approvals.head_sha.slice(0, 10)}
-                </span>
+                <span className="mono meta-sm">提交 {data.approvals.head_sha.slice(0, 10)}</span>
               )}
             </Space>
           }
@@ -261,7 +259,8 @@ export default function Approvals() {
                   <div style={{ padding: t.space.sm }}>
                     <Typography.Paragraph style={{ marginBottom: t.space.xs }}>
                       <strong>问题描述：</strong>
-                      {detail?.comment || '暂无关联审查意见文本，请前往「意见治理」或对应任务详情核对'}
+                      {detail?.comment ||
+                        '暂无关联审查意见文本，请前往「意见治理」或对应任务详情核对'}
                     </Typography.Paragraph>
                     <Space size={t.space.md} wrap className="mono meta-sm">
                       <span>
@@ -348,7 +347,12 @@ export default function Approvals() {
                         cancelText="取消"
                         onConfirm={() => decide(ticket.id, 'approved', '工作台批准')}
                       >
-                        <Button size="small" type="primary" loading={deciding} icon={<CheckOutlined />}>
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={deciding}
+                          icon={<CheckOutlined />}
+                        >
                           批准
                         </Button>
                       </Popconfirm>

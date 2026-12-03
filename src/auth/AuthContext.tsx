@@ -83,7 +83,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(me)
       setCachedUser(me)
     } catch {
-      const fallback: Me = { username: res.username, role: res.role, scope: res.scope, permissions: {} }
+      const fallback: Me = {
+        username: res.username,
+        role: res.role,
+        scope: res.scope,
+        permissions: {},
+      }
       setUser(fallback)
       setCachedUser(fallback)
     }
@@ -97,7 +102,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(me)
       setCachedUser(me)
     } catch {
-      const fallback: Me = { username: res.username, role: res.role, scope: res.scope, permissions: {} }
+      const fallback: Me = {
+        username: res.username,
+        role: res.role,
+        scope: res.scope,
+        permissions: {},
+      }
       setUser(fallback)
       setCachedUser(fallback)
     }

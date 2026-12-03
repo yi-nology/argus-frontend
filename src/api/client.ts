@@ -514,10 +514,20 @@ async function request<T>(
   } catch {
     /* 非 JSON */
   }
-  const payload = json as { code?: number; data?: unknown; message?: string; trace_id?: string } | null
+  const payload = json as {
+    code?: number
+    data?: unknown
+    message?: string
+    trace_id?: string
+  } | null
   const traceId = payload?.trace_id || res.headers.get('X-Trace-Id') || undefined
   if (!res.ok) {
-    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/accept-invite' && getToken()) {
+    if (
+      res.status === 401 &&
+      path !== '/auth/login' &&
+      path !== '/auth/accept-invite' &&
+      getToken()
+    ) {
       notifyUnauthorized()
     }
     const raw = text.trim()
@@ -585,10 +595,12 @@ export const api = {
     kind?: string
     q?: string
   }) => {
-    const res = await request<{ tasks?: TaskRow[]; total?: number; limit?: number; offset?: number }>(
-      '/console/tasks',
-      { query },
-    )
+    const res = await request<{
+      tasks?: TaskRow[]
+      total?: number
+      limit?: number
+      offset?: number
+    }>('/console/tasks', { query })
     return {
       tasks: (res?.tasks ?? []).map(normalizeTask),
       total: res?.total ?? 0,
@@ -607,20 +619,26 @@ export const api = {
       comment?: string
     }[],
   ) =>
-    request<{ total: number; matched: number; skipped: number }>('/console/findings/batch-suppress', {
-      method: 'POST',
-      body: { items },
-    }),
+    request<{ total: number; matched: number; skipped: number }>(
+      '/console/findings/batch-suppress',
+      {
+        method: 'POST',
+        body: { items },
+      },
+    ),
   /** 批量裁决高危修复审批单（单批 ≤ 50 张）。 */
   batchDecideFixApprovals: (payload: {
     ids: string[]
     decision: 'approved' | 'rejected'
     reason?: string
   }) =>
-    request<{ total: number; decided: number; skipped: number }>('/console/fix-approvals/batch-decide', {
-      method: 'POST',
-      body: payload,
-    }),
+    request<{ total: number; decided: number; skipped: number }>(
+      '/console/fix-approvals/batch-decide',
+      {
+        method: 'POST',
+        body: payload,
+      },
+    ),
   getTask: async (id: string) =>
     normalizeTask(await request<TaskRow>(`/tasks/${encodeURIComponent(id)}`)),
   getTaskStages: (id: string) =>

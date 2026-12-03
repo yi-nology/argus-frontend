@@ -99,7 +99,9 @@ export default function Invites() {
   const [busyUser, setBusyUser] = useState<string | null>(null)
   const [roleTarget, setRoleTarget] = useState<MemberRow | null>(null)
   const [nextRole, setNextRole] = useState<string>('viewer')
-  const [resetResult, setResetResult] = useState<{ username: string; password: string } | null>(null)
+  const [resetResult, setResetResult] = useState<{ username: string; password: string } | null>(
+    null,
+  )
 
   const allowed = !user?.permissions || can('manage_membership')
 
@@ -182,7 +184,9 @@ export default function Invites() {
     setBusyUser(roleTarget.username)
     try {
       await api.updateMemberRole(roleTarget.username, nextRole)
-      message.success(`已将 ${roleTarget.username} 角色调整为 ${ROLE_LABEL[nextRole] || nextRole}，对方需重新登录`)
+      message.success(
+        `已将 ${roleTarget.username} 角色调整为 ${ROLE_LABEL[nextRole] || nextRole}，对方需重新登录`,
+      )
       setRoleTarget(null)
       void loadMembers()
     } catch (e) {
@@ -282,14 +286,24 @@ export default function Invites() {
                       </span>
                     </div>
                     <Space wrap>
-                      <Button size="small" type="primary" icon={<CopyOutlined />} onClick={() => copy(acceptUrl)}>
+                      <Button
+                        size="small"
+                        type="primary"
+                        icon={<CopyOutlined />}
+                        onClick={() => copy(acceptUrl)}
+                      >
                         复制邀请链接
                       </Button>
-                      <Button size="small" icon={<CopyOutlined />} onClick={() => copy(result.token)}>
+                      <Button
+                        size="small"
+                        icon={<CopyOutlined />}
+                        onClick={() => copy(result.token)}
+                      >
                         仅复制邀请码
                       </Button>
                       <Typography.Text type="secondary" className="meta-sm">
-                        角色：{ROLE_LABEL[result.role] || result.role} · 过期：{fmtTime(result.expires_at)}
+                        角色：{ROLE_LABEL[result.role] || result.role} · 过期：
+                        {fmtTime(result.expires_at)}
                       </Typography.Text>
                     </Space>
                   </Space>
@@ -342,7 +356,9 @@ export default function Invites() {
                   dataIndex: 'disabled',
                   width: 110,
                   render: (disabled?: boolean) => (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
+                    <span
+                      style={{ display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }}
+                    >
                       <span className={`dot ${disabled ? 'err' : 'ok'}`} />
                       <span className="t-sm">{disabled ? '已停用' : '正常'}</span>
                     </span>
@@ -398,7 +414,11 @@ export default function Invites() {
                         </Popconfirm>
                         <Tooltip title={isSelf ? '不能停用当前登录的管理员账号' : undefined}>
                           <Popconfirm
-                            title={row.disabled ? `确认恢复启用 ${row.username}？` : `确认停用 ${row.username}？`}
+                            title={
+                              row.disabled
+                                ? `确认恢复启用 ${row.username}？`
+                                : `确认停用 ${row.username}？`
+                            }
                             description={
                               row.disabled
                                 ? '恢复后该成员可重新使用原密码登录。'
@@ -486,7 +506,8 @@ export default function Invites() {
                   title: '锁定用户名',
                   dataIndex: 'username',
                   width: 140,
-                  render: (v?: string) => v || <Typography.Text type="secondary">—</Typography.Text>,
+                  render: (v?: string) =>
+                    v || <Typography.Text type="secondary">—</Typography.Text>,
                 },
                 {
                   title: '创建者',
@@ -510,7 +531,9 @@ export default function Invites() {
                   title: '使用时间',
                   dataIndex: 'used_at',
                   width: 150,
-                  render: (v?: number) => <span className="mono meta-sm">{v ? fmtTime(v) : '—'}</span>,
+                  render: (v?: number) => (
+                    <span className="mono meta-sm">{v ? fmtTime(v) : '—'}</span>
+                  ),
                 },
                 {
                   title: '操作',

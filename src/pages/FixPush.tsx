@@ -400,7 +400,8 @@ export default function FixPush() {
                         </Button>
                       </Popconfirm>
                       <span className="meta-sm">
-                        将基于提交 {(prev.head_sha || '').slice(0, 10)} 创建并推送修复分支；若期间有新提交将自动中止保护。
+                        将基于提交 {(prev.head_sha || '').slice(0, 10)}{' '}
+                        创建并推送修复分支；若期间有新提交将自动中止保护。
                       </span>
                     </Space>
                   </div>

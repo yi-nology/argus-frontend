@@ -64,7 +64,14 @@ function formatDetailSummary(detail: string): string {
   if (!detail) return '—'
   try {
     const obj = JSON.parse(detail) as Record<string, unknown>
-    const hidden = new Set(['tenant', 'operator', 'operator_role', 'operator_fp', 'client_ip', 'user_agent'])
+    const hidden = new Set([
+      'tenant',
+      'operator',
+      'operator_role',
+      'operator_fp',
+      'client_ip',
+      'user_agent',
+    ])
     const parts = Object.entries(obj)
       .filter(([k]) => !hidden.has(k))
       .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
@@ -157,7 +164,9 @@ export default function AuditLog() {
 
       {!allowed ? (
         <Panel>
-          <Typography.Text type="warning">仅管理员（admin）与审计员（auditor）可查阅审计日志。</Typography.Text>
+          <Typography.Text type="warning">
+            仅管理员（admin）与审计员（auditor）可查阅审计日志。
+          </Typography.Text>
         </Panel>
       ) : (
         <Panel
@@ -200,7 +209,12 @@ export default function AuditLog() {
               showSearch
               optionFilterProp="label"
             />
-            <Select style={{ width: 130 }} value={range} onChange={setRange} options={RANGE_OPTIONS} />
+            <Select
+              style={{ width: 130 }}
+              value={range}
+              onChange={setRange}
+              options={RANGE_OPTIONS}
+            />
             <Input.Search
               style={{ width: 260 }}
               allowClear
@@ -225,7 +239,10 @@ export default function AuditLog() {
                 scroll={{ x: 980 }}
                 expandable={{
                   expandedRowRender: (r) => (
-                    <div className="mono t-xs" style={{ padding: t.space.sm, whiteSpace: 'pre-wrap' }}>
+                    <div
+                      className="mono t-xs"
+                      style={{ padding: t.space.sm, whiteSpace: 'pre-wrap' }}
+                    >
                       {r.detail || '—'}
                       {r.user_agent ? `\nUser-Agent: ${r.user_agent}` : ''}
                     </div>
@@ -276,7 +293,9 @@ export default function AuditLog() {
                     title: '变更摘要',
                     dataIndex: 'detail',
                     ellipsis: true,
-                    render: (v: string) => <span className="mono t-xs">{formatDetailSummary(v)}</span>,
+                    render: (v: string) => (
+                      <span className="mono t-xs">{formatDetailSummary(v)}</span>
+                    ),
                   },
                 ]}
               />

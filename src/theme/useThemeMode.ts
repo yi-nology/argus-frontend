@@ -71,7 +71,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const cyclePreference = useCallback(() => {
     setPrefState((prev) => {
-      const next: ThemePreference = prev === 'system' ? 'light' : prev === 'light' ? 'dark' : 'system'
+      const next: ThemePreference =
+        prev === 'system' ? 'light' : prev === 'light' ? 'dark' : 'system'
       writeThemePreference(next)
       return next
     })

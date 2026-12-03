@@ -267,7 +267,9 @@ export default function Merges() {
               <Panel
                 title="合入准入检查明细"
                 extra={
-                  <span className="meta-sm">预览与确认锁定同一代码提交，期间有新推送将自动拦截</span>
+                  <span className="meta-sm">
+                    预览与确认锁定同一代码提交，期间有新推送将自动拦截
+                  </span>
                 }
                 style={{ marginBottom: t.space.lg }}
               >

@@ -295,11 +295,7 @@ export default function TaskDetail() {
           <ThoughtChain
             items={stages.map((s) => ({
               key: s.stage,
-              title: (
-                <span className="t-sm">
-                  {STAGE_TEXT[s.stage.toLowerCase()] || s.stage}
-                </span>
-              ),
+              title: <span className="t-sm">{STAGE_TEXT[s.stage.toLowerCase()] || s.stage}</span>,
               status: s.done ? ('success' as const) : undefined,
             }))}
           />

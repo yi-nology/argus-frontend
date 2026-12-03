@@ -10,7 +10,19 @@
  * 下拉随使用增长；登记后自动回填表单坐标。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, App, AutoComplete, Button, Input, Modal, Select, Space, Table, Tag, Tooltip } from 'antd'
+import {
+  Alert,
+  App,
+  AutoComplete,
+  Button,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+} from 'antd'
 import { CloudDownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import {
   api,

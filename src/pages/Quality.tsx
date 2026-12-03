@@ -1,5 +1,16 @@
 import { useState } from 'react'
-import { Button, Col, Progress, Row, Segmented, Skeleton, Space, Table, Tooltip, Typography } from 'antd'
+import {
+  Button,
+  Col,
+  Progress,
+  Row,
+  Segmented,
+  Skeleton,
+  Space,
+  Table,
+  Tooltip,
+  Typography,
+} from 'antd'
 import {
   BugOutlined,
   ControlOutlined,
@@ -79,11 +90,7 @@ export default function Quality() {
           </Typography.Paragraph>
         </div>
         <Space wrap>
-          <Segmented
-            value={days}
-            onChange={(v) => setDays(Number(v))}
-            options={DAYS_OPTIONS}
-          />
+          <Segmented value={days} onChange={(v) => setDays(Number(v))} options={DAYS_OPTIONS} />
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
             刷新
           </Button>

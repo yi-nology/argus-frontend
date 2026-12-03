@@ -273,10 +273,7 @@ export default function Tasks() {
               render: (_, r) => {
                 const tid = r.id || r.task_id || ''
                 return (
-                  <Link
-                    to={`/tasks/${tid}`}
-                    style={{ textDecoration: 'none', color: 'inherit' }}
-                  >
+                  <Link to={`/tasks/${tid}`} style={{ textDecoration: 'none', color: 'inherit' }}>
                     <Space size={t.space.xs} wrap={false}>
                       <Tag style={{ marginInlineEnd: 0 }}>{platformLabel(r.platform)}</Tag>
                       <span className="mono t-sm">

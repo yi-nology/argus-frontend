@@ -13,14 +13,49 @@ import { Panel } from '../components/Widgets'
 import { t } from '../theme/tokens'
 
 const PERMS: { key: keyof PermissionBits; title: string; code: string; desc: string }[] = [
-  { key: 'read_repository', title: '仓库只读', code: 'read_repository', desc: '查看仓库、审查任务与报告详情' },
-  { key: 'request_review', title: '发起审查', code: 'request_review', desc: '手动创建审查任务或触发重审' },
-  { key: 'decide_review', title: '修复审批', code: 'decide_review', desc: '对高危修复建议执行批准或拒绝' },
-  { key: 'apply_fix', title: '受控推送', code: 'apply_fix', desc: '确认将通过审批的修复推回远端分支' },
+  {
+    key: 'read_repository',
+    title: '仓库只读',
+    code: 'read_repository',
+    desc: '查看仓库、审查任务与报告详情',
+  },
+  {
+    key: 'request_review',
+    title: '发起审查',
+    code: 'request_review',
+    desc: '手动创建审查任务或触发重审',
+  },
+  {
+    key: 'decide_review',
+    title: '修复审批',
+    code: 'decide_review',
+    desc: '对高危修复建议执行批准或拒绝',
+  },
+  {
+    key: 'apply_fix',
+    title: '受控推送',
+    code: 'apply_fix',
+    desc: '确认将通过审批的修复推回远端分支',
+  },
   { key: 'merge_pr', title: '合并资格门', code: 'merge_pr', desc: '预览并执行受控合并操作' },
-  { key: 'read_audit', title: '审计查阅', code: 'read_audit', desc: '查询并合规导出租户操作审计日志' },
-  { key: 'manage_membership', title: '成员管理', code: 'manage_membership', desc: '邀请成员、启停账号、调整角色与重置密码' },
-  { key: 'manage_instance', title: '实例主权', code: 'manage_instance', desc: '管理全局平台凭据与跨租户平台准入矩阵' },
+  {
+    key: 'read_audit',
+    title: '审计查阅',
+    code: 'read_audit',
+    desc: '查询并合规导出租户操作审计日志',
+  },
+  {
+    key: 'manage_membership',
+    title: '成员管理',
+    code: 'manage_membership',
+    desc: '邀请成员、启停账号、调整角色与重置密码',
+  },
+  {
+    key: 'manage_instance',
+    title: '实例主权',
+    code: 'manage_instance',
+    desc: '管理全局平台凭据与跨租户平台准入矩阵',
+  },
 ]
 
 const ROLE_TEXT: Record<string, string> = {
@@ -151,7 +186,8 @@ export default function Me() {
           }
         >
           <Typography.Paragraph className="meta-sm" style={{ marginBottom: t.space.md }}>
-            新密码须至少 8 位且包含字母与数字（或使用 12 位以上高熵短语）。修改成功后，除当前浏览器外的其他会话将立即失效。
+            新密码须至少 8 位且包含字母与数字（或使用 12
+            位以上高熵短语）。修改成功后，除当前浏览器外的其他会话将立即失效。
           </Typography.Paragraph>
           <Form<PasswordFormValues>
             form={form}

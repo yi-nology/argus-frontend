@@ -13,7 +13,9 @@ describe('client timestamp & error translation', () => {
 
   it('errMsg translates Failed to fetch, 502, 401 and appends traceId', () => {
     expect(errMsg(new TypeError('Failed to fetch'), '加载失败')).toContain('网络连接异常')
-    expect(errMsg(new ApiError(502, undefined, 'HTTP 502', 'tr-99'), '加载失败')).toContain('追踪号 tr-99')
+    expect(errMsg(new ApiError(502, undefined, 'HTTP 502', 'tr-99'), '加载失败')).toContain(
+      '追踪号 tr-99',
+    )
     expect(errMsg(new ApiError(401, 401, 'unauthorized'), '加载失败')).toContain('登录状态已过期')
   })
 })

@@ -335,6 +335,25 @@ export default function TaskDetail() {
               label: '更新时间',
               children: <span className="mono">{fmtTime(task.updated_at)}</span>,
             },
+            {
+              key: 'dur',
+              label: '耗时',
+              children: (() => {
+                // 创建→最后一次更新（终态近似耗时；v9.9.1 详情信息补齐）。
+                const a = task.created_at ? new Date(task.created_at).getTime() : NaN
+                const b = task.updated_at ? new Date(task.updated_at).getTime() : NaN
+                if (!Number.isFinite(a) || !Number.isFinite(b) || b < a)
+                  return <span className="mono">—</span>
+                const sec = Math.round((b - a) / 1000)
+                const text =
+                  sec < 60
+                    ? `${sec} 秒`
+                    : sec < 3600
+                      ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒`
+                      : `${Math.floor(sec / 3600)} 时 ${Math.floor((sec % 3600) / 60)} 分`
+                return <span className="mono">{text}</span>
+              })(),
+            },
           ]}
         />
         <Space style={{ marginTop: t.space.md }} wrap>
@@ -422,7 +441,13 @@ export default function TaskDetail() {
             <ReportMarkdown>{task.report}</ReportMarkdown>
           </div>
         ) : (
-          <EmptyHint description="报告尚未生成。" />
+          <EmptyHint
+            description={
+              stale
+                ? '本任务结果过期且未产出报告（未回帖）——请查看同 PR 最新审查。'
+                : '报告尚未生成。'
+            }
+          />
         )}
       </Panel>
     </div>

@@ -16,6 +16,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd'
 import { PlayCircleOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -297,7 +298,19 @@ export default function Tasks() {
               width: 106,
               dataIndex: 'status',
               sorter: (a, b) => (a.status || '').localeCompare(b.status || ''),
-              render: (s: string) => <StatusDot status={s} />,
+              render: (s: string, r: TaskRow) => {
+                // 过期/失败的行内原因悬停（v9.9.1）：列表不展开详情也能知道「为什么」。
+                const reason = (r.fail_reason || '').trim()
+                const st = (s || '').toLowerCase()
+                const dot = <StatusDot status={s} />
+                return (st === 'stale' || st === 'failed') && reason ? (
+                  <Tooltip title={reason}>
+                    <span>{dot}</span>
+                  </Tooltip>
+                ) : (
+                  dot
+                )
+              },
             },
             {
               title: '裁决',

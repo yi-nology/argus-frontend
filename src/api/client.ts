@@ -677,13 +677,19 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
+  // fp 为历史字段名、fingerprint 为规范名（与 suppress 对齐）：双名都发，
+  // 新旧后端通吃（旧后端只认 fp，新后端二选一）。
   restoreFinding: (payload: {
     platform: string
     owner: string
     repo: string
     number: string
     fp: string
-  }) => request<{ matched: boolean }>('/findings/restore', { method: 'POST', body: payload }),
+  }) =>
+    request<{ matched: boolean }>('/findings/restore', {
+      method: 'POST',
+      body: { ...payload, fingerprint: payload.fp },
+    }),
 }
 
 /** 仓库设置值集（与后端 reposettings.Settings JSON 契约一致；缺省=继承全局）。 */

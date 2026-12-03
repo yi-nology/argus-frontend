@@ -54,8 +54,10 @@ export interface TaskRow {
   updated_at?: string
   report?: string
   tokens_used?: number
-  /** 回帖结果（v8.5.0）：posted | throttled | 空（未达回帖出口）。 */
+  /** 回帖结果（v8.5.0）：posted | throttled | stale（结果过期未回帖）| 空（未达回帖出口）。 */
   reply_state?: string
+  /** 终态原因（failed 错误摘要 / stale 过期解释；v9.9.1 详情页解释性文案单源）。 */
+  fail_reason?: string
   /** 按仓回复控制静默条数（v8.5.0）：floor/cap 分列。 */
   silenced_floor?: number
   silenced_cap?: number
@@ -90,6 +92,8 @@ type WireTask = {
   tokens_used?: number
   replyState?: string
   reply_state?: string
+  failReason?: string
+  fail_reason?: string
   silencedFloor?: number
   silenced_floor?: number
   silencedCap?: number
@@ -110,6 +114,7 @@ function normalizeTask(raw: WireTask | null | undefined): TaskRow {
     fix_status: raw.fixStatus ?? raw.fix_status,
     tokens_used: raw.tokensUsed ?? raw.tokens_used,
     reply_state: raw.replyState ?? raw.reply_state,
+    fail_reason: raw.failReason ?? raw.fail_reason,
     silenced_floor: raw.silencedFloor ?? raw.silenced_floor,
     silenced_cap: raw.silencedCap ?? raw.silenced_cap,
   }

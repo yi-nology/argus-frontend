@@ -5,6 +5,7 @@ import {
   ArrowLeftOutlined,
   BugOutlined,
   CopyOutlined,
+  LinkOutlined,
   MergeCellsOutlined,
   QuestionCircleOutlined,
   SafetyCertificateOutlined,
@@ -17,7 +18,7 @@ import { EmptyHint, MetaLine, Panel, StatusDot, VerdictBadge } from '../componen
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
 import { useSseRefresh } from '../hooks/useSseRefresh'
-import { fmtNum, fmtTime, kindLabel } from '../constants/vocab'
+import { fmtNum, fmtTime, kindLabel, mrPath, statusLabel } from '../constants/vocab'
 import { t } from '../theme/tokens'
 
 /** 跨页入口在无 PR 坐标（本地任务）时统一禁用提示。 */
@@ -81,6 +82,43 @@ export default function TaskDetail() {
   )
   const stages = stagesRes?.stages ?? []
 
+  // 同 PR 更晚任务（仅 stale 时拉取）：过期结果的「接管者」，支撑「查看最新审查」。
+  const { data: latestTask } = useApi(
+    async () => {
+      if (!task || (task.status || '').toLowerCase() !== 'stale') return null
+      if (!task.platform || !task.owner || !task.repo) return null
+      const rows = await api.listTasks({
+        platform: task.platform,
+        owner: task.owner,
+        repo: task.repo,
+        limit: 100,
+      })
+      const later = rows
+        .filter(
+          (r) =>
+            String(r.number || '') === String(task.number || '') &&
+            r.id !== task.id &&
+            (r.created_at || '') > (task.created_at || ''),
+        )
+        .sort((a, b) => ((a.created_at || '') < (b.created_at || '') ? 1 : -1))
+      return later[0] ?? null
+    },
+    { refreshDeps: [task?.id] },
+  )
+
+  // 平台实例地址（MR 外链用；best-effort——非 admin 或离线时按钮隐藏，不阻塞页面）。
+  const { data: platRes } = useApi(
+    async () => {
+      if (!task?.platform) return null
+      try {
+        return await api.listPlatformAccounts()
+      } catch {
+        return null
+      }
+    },
+    { refreshDeps: [task?.platform] },
+  )
+
   // SSE 实时：本任务事件（running/finished/stage…）到达后去抖重载详情与阶段。
   useSseRefresh(
     (e) => e.task_id === taskId,
@@ -133,6 +171,20 @@ export default function TaskDetail() {
       )
     : ''
 
+  const status = (task.status || '').toLowerCase()
+  const failReason = (task.fail_reason || '').trim()
+  const stale = status === 'stale'
+  const failed = status === 'failed'
+  const staleNote =
+    failReason ||
+    '该 PR 已有更晚创建的任务接管本次审查：本次完整结果仅入库存档，不回帖、不覆盖新结论。'
+  const platView = platRes?.platforms?.find(
+    (p) => p.key === task.platform || p.type === task.platform,
+  )
+  const mrUrl = platView?.base_url
+    ? mrPath(platView.base_url, task.platform, task.owner, task.repo, task.number)
+    : ''
+
   return (
     <div className="page">
       <Space style={{ marginBottom: t.space.md }}>
@@ -174,6 +226,49 @@ export default function TaskDetail() {
         <span>· 创建于 {fmtTime(task.created_at)}</span>
       </Space>
 
+      {stale && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: t.space.md }}
+          title="本次结果已过期（未回帖）"
+          description={
+            <span>
+              {staleNote}
+              {latestTask && (
+                <>
+                  {' '}
+                  最新审查：
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ padding: 0 }}
+                    onClick={() => nav(`/tasks/${latestTask.id}`)}
+                  >
+                    任务 {(latestTask.id || '').slice(0, 16)}…（{statusLabel(latestTask.status)}）
+                  </Button>
+                </>
+              )}
+            </span>
+          }
+          action={
+            latestTask ? (
+              <Button size="small" type="primary" onClick={() => nav(`/tasks/${latestTask.id}`)}>
+                查看最新审查
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      {failed && failReason && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: t.space.md }}
+          title="任务失败"
+          description={failReason}
+        />
+      )}
       <Panel className="section">
         <Descriptions
           column={{ xs: 2, md: 4 }}
@@ -205,14 +300,19 @@ export default function TaskDetail() {
             {
               key: 'reply',
               label: '回帖',
-              children:
-                task.reply_state === 'throttled' ? (
-                  <span className="sev sev-attention">节流跳过</span>
-                ) : task.reply_state === 'posted' ? (
-                  <span className="sev sev-success">已回帖</span>
-                ) : (
-                  <span className="mono">—</span>
-                ),
+              children: (() => {
+                const rs = (task.reply_state || '').toLowerCase()
+                if (rs === 'stale')
+                  return (
+                    <Tooltip title="结果过期未回帖：同 PR 有更晚任务接管，本次结果只入库">
+                      <span className="sev sev-attention">过期未回帖</span>
+                    </Tooltip>
+                  )
+                if (rs === 'throttled') return <span className="sev sev-attention">节流跳过</span>
+                if (rs === 'posted') return <span className="sev sev-success">已回帖</span>
+                if (rs === 'dry_run') return <span className="mono">评测跳过</span>
+                return <span className="mono">—</span>
+              })(),
             },
             {
               key: 'silenced',
@@ -247,6 +347,11 @@ export default function TaskDetail() {
           >
             审查问答
           </Button>
+          {mrUrl && (
+            <Button icon={<LinkOutlined />} href={mrUrl} target="_blank" rel="noreferrer">
+              打开 MR
+            </Button>
+          )}
           <Button
             icon={<BugOutlined />}
             disabled={!hasPR}
@@ -300,12 +405,18 @@ export default function TaskDetail() {
             }))}
           />
           <MetaLine size="xs">
-            阶段完成度由任务产物与进度标记推导，跳过的阶段按已完成处理。
+            {stale
+              ? '全部阶段已完成；结论因同 PR 存在更晚任务而未回帖，仅存档。'
+              : '阶段完成度由任务产物与进度标记推导，跳过的阶段按已完成处理。'}
           </MetaLine>
         </Panel>
       )}
 
-      <Panel className="section" title="审查报告">
+      <Panel
+        className="section"
+        title="审查报告"
+        extra={stale ? <span className="meta-sm">历史存档 · 本次未回帖</span> : undefined}
+      >
         {task.report ? (
           <div className="report-md">
             <ReportMarkdown>{task.report}</ReportMarkdown>

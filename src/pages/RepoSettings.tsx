@@ -33,6 +33,7 @@ import {
   type RepoDirectoryItem,
 } from '../components/workbench/types'
 import { platformLabel } from '../constants/vocab'
+import { useAuth } from '../auth/AuthContext'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 import type { ConsoleOptions } from '../api/client'
@@ -46,7 +47,13 @@ function parseRepoFromParams(params: URLSearchParams): Coords | null {
 }
 
 export default function RepoSettings() {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
+  const { user, can } = useAuth()
+  const canEdit =
+    !user?.permissions ||
+    user.scope === 'admin' ||
+    can('manage_instance') ||
+    can('manage_membership')
   const [params, setParams] = useSearchParams()
 
   const [opts, setOpts] = useState<ConsoleOptions | null>(null)
@@ -224,15 +231,29 @@ export default function RepoSettings() {
         setSiderOpen(false)
         return
       }
-      if (dirty) {
-        message.info('已切换仓库，上一仓未保存的草稿已丢弃')
+      const doSwitch = () => {
+        setSelected(next)
+        setDirty(false)
+        setParams(
+          { platform: next.platform, owner: next.owner, repo: next.repo },
+          { replace: true },
+        )
+        setSiderOpen(false)
       }
-      setSelected(next)
-      setDirty(false)
-      setParams({ platform: next.platform, owner: next.owner, repo: next.repo }, { replace: true })
-      setSiderOpen(false)
+      if (dirty) {
+        modal.confirm({
+          title: '放弃未保存的仓库设置？',
+          content: '当前仓库仍有未保存的修改，切换后修改将丢失。',
+          okText: '放弃并切换',
+          okButtonProps: { danger: true },
+          cancelText: '留下继续编辑',
+          onOk: doSwitch,
+        })
+        return
+      }
+      doSwitch()
     },
-    [selected, dirty, message, setParams],
+    [selected, dirty, modal, setParams],
   )
 
   const patch = (p: Partial<FormState>) => {
@@ -436,13 +457,14 @@ export default function RepoSettings() {
               okText="恢复默认"
               okButtonProps={{ danger: true }}
               cancelText="取消"
+              disabled={!canEdit}
               onConfirm={reset}
             >
               <Button
                 size="small"
                 danger
                 icon={<DeleteOutlined />}
-                disabled={!hasOverride && !dirty}
+                disabled={!canEdit || (!hasOverride && !dirty)}
               >
                 恢复默认
               </Button>
@@ -452,7 +474,7 @@ export default function RepoSettings() {
               type="primary"
               icon={<SaveOutlined />}
               loading={saving}
-              disabled={!dirty}
+              disabled={!canEdit || !dirty}
               onClick={save}
             >
               保存设置
@@ -461,6 +483,14 @@ export default function RepoSettings() {
         ) : null
       }
     >
+      {!canEdit && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: t.space.lg }}
+          title="当前为只读视图（仅管理员可保存或重置仓库配置）"
+        />
+      )}
       {settings.errorText && (
         <Alert
           type="error"

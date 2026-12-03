@@ -1,4 +1,16 @@
-import { Button, Col, Progress, Row, Space, Table, Tooltip, Typography } from 'antd'
+import { useState } from 'react'
+import {
+  Button,
+  Col,
+  Progress,
+  Row,
+  Segmented,
+  Skeleton,
+  Space,
+  Table,
+  Tooltip,
+  Typography,
+} from 'antd'
 import {
   BugOutlined,
   ControlOutlined,
@@ -29,23 +41,34 @@ function budgetPct(used?: number | null, budget?: number | null): number {
  * 质量运营：近 30 天审查态势 + 本月 token 三账本（完成口径 / 逐调用实销 /
  * 活跃预留）。按仓巡检：意见治理与回复控制配置直达。
  */
+const DAYS_OPTIONS = [
+  { label: '近 7 天', value: 7 },
+  { label: '近 14 天', value: 14 },
+  { label: '近 30 天', value: 30 },
+  { label: '近 90 天', value: 90 },
+]
+
 export default function Quality() {
   const nav = useNavigate()
-  // 两本账独立兜底：部分失败保留已取到的部分，持续提示未取到的（不只弹一次 toast）。
-  const { data, loading, refresh } = useApi(async () => {
-    const [stats, usage] = await Promise.all([
-      api.statsOverview({ days: 30 }).catch(() => null),
-      api.usageMonthly().catch(() => null),
-    ])
-    return { stats, usage }
-  })
+  const [days, setDays] = useState<number>(30)
+  // 两本账独立兜底：部分失败保留已取到的部分，持续提示未取到的。
+  const { data, loading, refresh } = useApi(
+    async () => {
+      const [stats, usage] = await Promise.all([
+        api.statsOverview({ days }).catch(() => null),
+        api.usageMonthly().catch(() => null),
+      ])
+      return { stats, usage }
+    },
+    { refreshDeps: [days] },
+  )
   const stats: StatsOverview | null = data?.stats ?? null
   const usage: UsageMonthly | null = data?.usage ?? null
   const failed: string[] = []
-  if (data && !stats) failed.push('近 30 天态势')
-  if (data && !usage) failed.push('本月 token 用量')
+  if (data && !stats) failed.push(`近 ${days} 天态势`)
+  if (data && !usage) failed.push('本月 Token 用量')
   const loadWarn = failed.length
-    ? `${failed.join('、')}加载失败（需要 read 档 token 且仓库在授权范围内）`
+    ? `${failed.join('、')}加载失败，请确认账号具备相应仓库查看权限后重试`
     : ''
 
   const repos: RepoStatsRow[] = stats?.repos ?? []
@@ -63,13 +86,15 @@ export default function Quality() {
             质量运营
           </Typography.Title>
           <Typography.Paragraph className="page-sub">
-            近 30 天审查态势与本月 token 用量（完成口径 / 实销 /
-            预留）。可按仓跳转意见治理与回复控制配置。
+            近 {days} 天代码审查质量态势与本月 Token 消耗总览，可按仓直达意见治理与降噪策略设置。
           </Typography.Paragraph>
         </div>
-        <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
-          刷新
-        </Button>
+        <Space wrap>
+          <Segmented value={days} onChange={(v) => setDays(Number(v))} options={DAYS_OPTIONS} />
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
+            刷新
+          </Button>
+        </Space>
       </div>
 
       {loadWarn && (
@@ -88,48 +113,60 @@ export default function Quality() {
         </div>
       )}
 
-      {/* ===== 30 天 KPI ===== */}
-      <Row gutter={[16, 16]}>
-        <Col xs={12} md={4}>
-          <StatCard
-            label="审查任务（已完成）"
-            value={fmtNum(stats?.tasks_done ?? null)}
-            hint="窗口 30 天"
-          />
-        </Col>
-        <Col xs={12} md={4}>
-          <StatCard
-            label={VERDICT_LABELS.approve}
-            value={fmtNum(verdicts?.approve ?? null)}
-            tone="success"
-            hint="verdict = approve"
-          />
-        </Col>
-        <Col xs={12} md={4}>
-          <StatCard
-            label={VERDICT_LABELS.comment}
-            value={fmtNum(verdicts?.comment ?? null)}
-            tone="attention"
-            hint="verdict = comment"
-          />
-        </Col>
-        <Col xs={12} md={4}>
-          <StatCard
-            label={VERDICT_LABELS.request_changes}
-            value={fmtNum(verdicts?.request_changes ?? null)}
-            tone="danger"
-            hint="verdict = request_changes"
-          />
-        </Col>
-        <Col xs={12} md={4}>
-          <StatCard label="Token 消耗" value={fmtNum(stats?.tokens_used ?? null)} />
-        </Col>
-        <Col xs={12} md={4}>
-          <StatCard label="误报抑制（历史）" value={fmtNum(stats?.findings_suppressed ?? null)} />
-        </Col>
-      </Row>
+      {/* ===== 窗口 KPI（加载态骨架屏占位） ===== */}
+      {loading && !data ? (
+        <Row gutter={[16, 16]}>
+          {[1, 2, 3, 4, 5, 6].map((idx) => (
+            <Col xs={12} md={4} key={idx}>
+              <div className="panel" style={{ padding: t.space.lg }}>
+                <Skeleton active title={{ width: '55%' }} paragraph={{ rows: 1, width: '75%' }} />
+              </div>
+            </Col>
+          ))}
+        </Row>
+      ) : (
+        <Row gutter={[16, 16]}>
+          <Col xs={12} md={4}>
+            <StatCard
+              label="已完成审查"
+              value={fmtNum(stats?.tasks_done ?? null)}
+              hint={`近 ${days} 天`}
+            />
+          </Col>
+          <Col xs={12} md={4}>
+            <StatCard
+              label={VERDICT_LABELS.approve}
+              value={fmtNum(verdicts?.approve ?? null)}
+              tone="success"
+              hint="无阻断风险"
+            />
+          </Col>
+          <Col xs={12} md={4}>
+            <StatCard
+              label={VERDICT_LABELS.comment}
+              value={fmtNum(verdicts?.comment ?? null)}
+              tone="attention"
+              hint="建议参考优化"
+            />
+          </Col>
+          <Col xs={12} md={4}>
+            <StatCard
+              label={VERDICT_LABELS.request_changes}
+              value={fmtNum(verdicts?.request_changes ?? null)}
+              tone="danger"
+              hint="含高危阻断项"
+            />
+          </Col>
+          <Col xs={12} md={4}>
+            <StatCard label="Token 消耗" value={fmtNum(stats?.tokens_used ?? null)} />
+          </Col>
+          <Col xs={12} md={4}>
+            <StatCard label="误报抑制（历史）" value={fmtNum(stats?.findings_suppressed ?? null)} />
+          </Col>
+        </Row>
+      )}
 
-      {/* ===== 回复控制生效面 ===== */}
+      {/* ===== 评论降噪统计 ===== */}
       <Row gutter={[16, 16]} style={{ marginTop: t.space.lg }}>
         <Col xs={24} md={8}>
           <StatCard
@@ -141,14 +178,14 @@ export default function Quality() {
         </Col>
         <Col xs={24} md={8}>
           <StatCard
-            label="低于级别地板静默"
+            label="低于最低严重级别静默"
             value={fmtNum(stats?.silenced_floor ?? null)}
             suffix="条"
           />
         </Col>
         <Col xs={24} md={8}>
           <StatCard
-            label="超出数量上限静默"
+            label="超出单报告上限静默"
             value={fmtNum(stats?.silenced_cap ?? null)}
             suffix="条"
           />

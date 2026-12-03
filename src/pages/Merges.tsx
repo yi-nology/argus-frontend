@@ -65,10 +65,10 @@ export default function Merges() {
   const checkErr = forbidden ? '' : errorText
 
   const check = useCallback(
-    (target: PRTarget | null = dir.selected) => {
+    (target: PRTarget | null = dir.selected, preserveOp = false) => {
       if (!target || !canDecide) return
       setForbidden(false)
-      setOp(null)
+      if (!preserveOp) setOp(null)
       void runCheck(target)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,8 +116,9 @@ export default function Merges() {
     {
       manual: true,
       onSuccess: (r) => {
-        message.info(`确认结果：${r.status} — ${r.message || ''}`)
-        check()
+        message.info(`合并确认结果：${r.status}${r.message ? ` — ${r.message}` : ''}`)
+        // 保留 op_id 以便 uncertain 态点击「状态对账」核对远端实际合并结果
+        check(dir.selected, true)
       },
       onError: (e) => message.error(errMsg(e, '确认失败')),
     },
@@ -234,45 +235,70 @@ export default function Merges() {
                 </Col>
                 <Col xs={12} md={6}>
                   <StatCard
-                    label="CI 状态"
-                    value={elig.ci_status || '—'}
+                    label="CI 流水线"
+                    value={
+                      elig.ci_status === 'success'
+                        ? '已通过'
+                        : elig.ci_status === 'failed'
+                          ? '未通过'
+                          : elig.ci_status || '—'
+                    }
                     tone={elig.ci_status === 'success' ? 'success' : 'attention'}
-                    hint={`审查结论：${elig.review_verdict || '—'}`}
+                    hint={`审查结论：${
+                      elig.review_verdict === 'approve'
+                        ? '通过'
+                        : elig.review_verdict === 'request_changes'
+                          ? '需修改'
+                          : elig.review_verdict === 'comment'
+                            ? '建议修改'
+                            : elig.review_verdict || '—'
+                    }`}
                   />
                 </Col>
-                <Col xs={24} md={6}>
+                <Col xs={12} md={6}>
                   <StatCard
-                    label="绑定 Head"
+                    label="绑定提交"
                     value={<span className="mono">{(elig.head_sha || '—').slice(0, 10)}</span>}
-                    hint={`合并态：${elig.merge_status || '—'}`}
+                    hint={`合并状态：${elig.merge_status === 'blocked' ? '受阻' : elig.merge_status || '—'}`}
                   />
                 </Col>
               </Row>
 
               <Panel
-                title="资格检查明细"
+                title="合入准入检查明细"
                 extra={
-                  <span className="meta-sm">预览与确认绑定同一 head，期间若有新推送会自动拒绝</span>
+                  <span className="meta-sm">
+                    预览与确认锁定同一代码提交，期间有新推送将自动拦截
+                  </span>
                 }
                 style={{ marginBottom: t.space.lg }}
               >
-                {checks.map((c) => (
-                  <div key={c.code} className={`gate-row ${c.ok ? 'ok' : 'err'}`}>
-                    <div className="code">
-                      {c.ok ? (
-                        <CheckCircleOutlined
-                          style={{ color: t.color.success, marginRight: t.space.sm }}
-                        />
-                      ) : (
-                        <CloseCircleOutlined
-                          style={{ color: t.color.danger, marginRight: t.space.sm }}
-                        />
-                      )}
-                      {c.code}
+                {checks.map((c) => {
+                  const CHECK_LABELS: Record<string, string> = {
+                    review_verdict: '审查结论门禁',
+                    blocking_findings: '高危阻断意见',
+                    head_freshness: '审查版本时效',
+                    ci_status: 'CI 流水线状态',
+                    merge_conflicts: '分支冲突检查',
+                  }
+                  return (
+                    <div key={c.code} className={`gate-row ${c.ok ? 'ok' : 'err'}`}>
+                      <div className="code">
+                        {c.ok ? (
+                          <CheckCircleOutlined
+                            style={{ color: t.color.success, marginRight: t.space.sm }}
+                          />
+                        ) : (
+                          <CloseCircleOutlined
+                            style={{ color: t.color.danger, marginRight: t.space.sm }}
+                          />
+                        )}
+                        {CHECK_LABELS[c.code] || c.code}
+                      </div>
+                      <div className="msg">{c.message}</div>
                     </div>
-                    <div className="msg">{c.message}</div>
-                  </div>
-                ))}
+                  )
+                })}
               </Panel>
 
               <Panel
@@ -280,7 +306,7 @@ export default function Merges() {
                 extra={
                   op?.op_id ? (
                     <Tag className="mono" style={{ marginInlineEnd: 0 }}>
-                      op {op.op_id.slice(0, 12)} · head{' '}
+                      预检单 {op.op_id.slice(0, 12)} · 提交{' '}
                       {(op.expected_remote_head || '').slice(0, 10)}
                     </Tag>
                   ) : null
@@ -293,11 +319,11 @@ export default function Merges() {
                     onClick={() => void runPreview()}
                     loading={previewing}
                   >
-                    1. 预览（生成候选）
+                    1. 预检并锁定版本
                   </Button>
                   <Popconfirm
                     title="确认合并该 PR？"
-                    description="该操作不可撤销；后端会再次校验资格与 head。"
+                    description="该操作不可撤销；服务端会再次复核资格门与当前代码提交。"
                     okText="确认合并"
                     okButtonProps={{ danger: true }}
                     cancelText="取消"
@@ -324,15 +350,15 @@ export default function Merges() {
                       if (op?.op_id) void runReconcile(op.op_id)
                     }}
                   >
-                    读回对账
+                    远端状态对账
                   </Button>
                 </Space>
                 <Typography.Paragraph
                   className="meta-sm"
                   style={{ marginTop: t.space.sm, marginBottom: 0 }}
                 >
-                  先点击「1. 预览」锁定当前远端 head 并签发候选 op_id，校验通过后「2.
-                  确认合并」解锁。
+                  先点击「1. 预检并锁定版本」生成本次合并凭证，所有门禁通过后解锁「2.
+                  确认合并」；若网络异常结果不明，可点「远端状态对账」核实最终状态。
                 </Typography.Paragraph>
               </Panel>
             </>

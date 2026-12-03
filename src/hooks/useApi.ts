@@ -79,6 +79,8 @@ export function useApi<TArgs extends unknown[] = [], TData = unknown>(
   const pendingRef = useRef<TArgs | undefined>(undefined)
   const readyRef = useRef(ready)
   readyRef.current = ready
+  // 请求代次守卫：快切 PR / 仓库或 reset 时递增，过时慢响应一律丢弃，杜绝高危页张冠李戴。
+  const genRef = useRef(0)
 
   const exec = useCallback(
     async (params: TArgs): Promise<TData | undefined> => {
@@ -86,21 +88,24 @@ export function useApi<TArgs extends unknown[] = [], TData = unknown>(
         pendingRef.current = params // ready 转 true 时补跑
         return undefined
       }
+      const gen = ++genRef.current
       lastParamsRef.current = params
       setLoading(true)
       setErrorText('')
       try {
         const result = await serviceRef.current(...params)
+        if (gen !== genRef.current) return undefined
         setData(result)
         onSuccessRef.current?.(result, params)
         return result
       } catch (e) {
+        if (gen !== genRef.current) return undefined
         // 只进 errorText，不向调用方抛——页面可安全 `void run()`。
         setErrorText(errMsg(e, errorFallback))
         onErrorRef.current?.(e, params)
         return undefined
       } finally {
-        setLoading(false)
+        if (gen === genRef.current) setLoading(false)
       }
     },
     [errorFallback],
@@ -136,6 +141,8 @@ export function useApi<TArgs extends unknown[] = [], TData = unknown>(
   }, [manual, depsKey, exec])
 
   const reset = useCallback(() => {
+    genRef.current++
+    setLoading(false)
     setData(undefined)
     setErrorText('')
   }, [])

@@ -51,9 +51,11 @@ export default function Dashboard() {
           <Button icon={<QuestionCircleOutlined />} onClick={() => nav('/assistant')}>
             审查问答
           </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/tasks?new=1')}>
-            新建审查
-          </Button>
+          {(!user?.permissions || user.permissions.request_review) && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/tasks?new=1')}>
+              新建审查
+            </Button>
+          )}
         </Space>
       </div>
 
@@ -63,17 +65,17 @@ export default function Dashboard() {
         <Row gutter={[16, 16]}>
           <Col xs={12} md={6}>
             <StatCard
-              label="审查任务（已完成）"
+              label="已完成审查"
               value={fmtNum(stats?.tasks_done ?? null)}
-              hint="窗口 30 天"
+              hint="近 30 天"
             />
           </Col>
           <Col xs={12} md={6}>
             <StatCard
-              label="通过"
+              label="审查通过"
               value={fmtNum(verdicts?.approve ?? null)}
               tone="success"
-              hint="verdict = approve"
+              hint="无阻断风险，可直接合入"
             />
           </Col>
           <Col xs={12} md={6}>
@@ -81,7 +83,7 @@ export default function Dashboard() {
               label="建议修改"
               value={fmtNum(verdicts?.comment ?? null)}
               tone="attention"
-              hint="verdict = comment"
+              hint="存在待确认优化建议"
             />
           </Col>
           <Col xs={12} md={6}>
@@ -89,7 +91,7 @@ export default function Dashboard() {
               label="需修改"
               value={fmtNum(verdicts?.request_changes ?? null)}
               tone="danger"
-              hint="verdict = request_changes"
+              hint="存在严重或高危阻断缺陷"
             />
           </Col>
         </Row>
@@ -97,7 +99,7 @@ export default function Dashboard() {
 
       <Panel
         className="section"
-        title="回复控制（30 天）"
+        title="评论降噪统计（近 30 天）"
         extra={
           <Button type="link" onClick={() => nav('/settings/repos')}>
             按仓设置
@@ -110,11 +112,11 @@ export default function Dashboard() {
             <div className="num t-lg">{fmtNum(stats?.reply_throttled ?? null)} 次</div>
           </Col>
           <Col xs={24} md={8}>
-            <MetaLine size="xs">低于级别地板静默</MetaLine>
+            <MetaLine size="xs">低于最低严重级别静默</MetaLine>
             <div className="num t-lg">{fmtNum(stats?.silenced_floor ?? null)} 条</div>
           </Col>
           <Col xs={24} md={8}>
-            <MetaLine size="xs">超出数量上限静默</MetaLine>
+            <MetaLine size="xs">超出单报告上限静默</MetaLine>
             <div className="num t-lg">{fmtNum(stats?.silenced_cap ?? null)} 条</div>
           </Col>
         </Row>
@@ -134,9 +136,11 @@ export default function Dashboard() {
           <EmptyHint
             description="还没有审查任务"
             action={
-              <Button type="primary" onClick={() => nav('/tasks')}>
-                创建第一个审查
-              </Button>
+              !user?.permissions || user.permissions.request_review ? (
+                <Button type="primary" onClick={() => nav('/tasks?new=1')}>
+                  创建第一个审查
+                </Button>
+              ) : undefined
             }
           />
         ) : (

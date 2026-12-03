@@ -10,9 +10,27 @@
  * 下拉随使用增长；登记后自动回填表单坐标。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { AutoComplete, Button, Modal, Select, Space, Table, Tag, Tooltip, message } from 'antd'
-import { CloudDownloadOutlined } from '@ant-design/icons'
-import { api, defaultPlatform, type ConsoleOptions, type PlatformRepoView } from '../api/client'
+import {
+  Alert,
+  App,
+  AutoComplete,
+  Button,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+} from 'antd'
+import { CloudDownloadOutlined, SearchOutlined } from '@ant-design/icons'
+import {
+  api,
+  defaultPlatform,
+  selectablePlatforms,
+  type ConsoleOptions,
+  type PlatformRepoView,
+} from '../api/client'
 import { PLATFORMS } from '../constants/platforms'
 import { platformLabel } from '../constants/vocab'
 import { useAuth } from '../auth/AuthContext'
@@ -80,9 +98,9 @@ export default function RepoPicker({
   // 本地持有 opts（v9.3.0）：登记成功后需强刷选项缓存并即时反映到下拉，
   // hook 形态只管 mount 一次拉取，刷新职责收在本组件。
   const [opts, setOpts] = useState<ConsoleOptions | null>(null)
-  // 平台仓库发现是 admin 面（后端 canManage 同门）：非 admin 不渲染入口，
-  // 而不是点了才吃 403（v9.3.1 权限收敛）。
-  const canDiscover = useAuth().can('manage_instance')
+  const { user, can } = useAuth()
+  const { message } = App.useApp()
+  const canDiscover = !user?.permissions || can('manage_instance')
   useEffect(() => {
     let alive = true
     void loadConsoleOptions().then((o) => {
@@ -95,7 +113,7 @@ export default function RepoPicker({
 
   // `?? []` 每次渲染都是新数组会让下游 useMemo 恒失效，这里单独 memo 收口。
   const repos = useMemo(() => opts?.repos ?? [], [opts?.repos])
-  const platforms = opts?.platforms?.length ? opts.platforms : [...PLATFORMS]
+  const platforms = opts ? selectablePlatforms(opts) : [...PLATFORMS]
 
   // 选项面晚于页面挂载到达时回填默认平台（否则父级坐标一直缺 platform，
   // 用户看似选了平台却校验不过）。回调/坐标走 ref 取最新值，effect 只跟
@@ -273,7 +291,15 @@ export default function RepoPicker({
           </Space>
         }
       >
-        <input
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`所选仓库将登记归属至当前租户「${user?.tenant || 'default'}」（同一仓库仅归属单一租户，重复登记会覆盖原归属）。`}
+        />
+        <Input
+          allowClear
+          prefix={<SearchOutlined />}
           placeholder="搜索 owner / 仓库名 / 描述"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}

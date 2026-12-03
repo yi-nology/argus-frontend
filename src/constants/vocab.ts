@@ -149,3 +149,31 @@ export function fmtAgo(unix?: number): string {
   if (diffDay <= 7) return `${diffDay} 天前`
   return d.format('MM-DD HH:mm')
 }
+
+/**
+ * PR/MR 网页路径（按平台方言；base 来自平台账户 base_url，尾斜杠容错）。
+ * 未知平台返回 ''（调用方隐藏外链按钮，不乱拼 URL）。
+ */
+export function mrPath(
+  base: string | undefined,
+  platform: string | undefined,
+  owner?: string,
+  repo?: string,
+  number?: string,
+): string {
+  if (!base || !platform || !owner || !repo || !number) return ''
+  const root = base.replace(/\/+$/, '')
+  const coco = `${owner}/${repo}`
+  switch (platform.toLowerCase()) {
+    case 'gitea':
+    case 'forgejo':
+    case 'gitee':
+      return `${root}/${coco}/pulls/${number}`
+    case 'github':
+      return `${root}/${coco}/pull/${number}`
+    case 'gitlab':
+      return `${root}/${coco}/-/merge_requests/${number}`
+    default:
+      return ''
+  }
+}

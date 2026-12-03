@@ -5,16 +5,14 @@ import type { ReactNode } from 'react'
 import { AuthProvider } from './auth/AuthContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import { themeFor } from './theme/theme'
-import { useThemeMode } from './theme/useThemeMode'
+import { ThemeProvider, useThemeMode } from './theme/useThemeMode'
 import './telemetry' // D8：window 级错误遥测（模块副作用安装监听）
 import './theme/global.css'
 
 /**
- * 全局 Provider 栈（Umi rootContainer）：主题 → antd App → XProvider → 错误边界 → 会话。
- * 主题模式是运行时状态（跟随系统 prefers-color-scheme），所以包一层组件用 hook。
- * XProvider 让 @ant-design/x 组件（Bubble/Sender/ThoughtChain…）继承 antd 主题变量。
+ * 全局 Provider 栈（Umi rootContainer）：主题偏好 → antd App → XProvider → 错误边界 → 会话。
  */
-function Providers({ children }: { children: ReactNode }) {
+function ThemedShell({ children }: { children: ReactNode }) {
   const mode = useThemeMode()
   return (
     <ConfigProvider theme={themeFor(mode)} locale={zhCN}>
@@ -26,6 +24,14 @@ function Providers({ children }: { children: ReactNode }) {
         </XProvider>
       </AntApp>
     </ConfigProvider>
+  )
+}
+
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <ThemeProvider>
+      <ThemedShell>{children}</ThemedShell>
+    </ThemeProvider>
   )
 }
 

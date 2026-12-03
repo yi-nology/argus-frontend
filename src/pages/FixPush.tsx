@@ -10,7 +10,6 @@ import {
   Button,
   Col,
   Descriptions,
-  Input,
   Popconfirm,
   Row,
   Space,
@@ -304,11 +303,11 @@ export default function FixPush() {
                     hint={knownTaskId ? `task ${knownTaskId.slice(0, 12)}` : '无任务'}
                   />
                 </Col>
-                <Col xs={24} md={6}>
+                <Col xs={12} md={6}>
                   <StatCard
-                    label="绑定 Head"
+                    label="绑定提交"
                     value={<span className="mono">{(knownHead || '—').slice(0, 10)}</span>}
-                    hint="head 变更自动拒绝"
+                    hint="新提交将自动失效"
                   />
                 </Col>
               </Row>
@@ -379,24 +378,10 @@ export default function FixPush() {
 
                 {confirmable && (
                   <div style={{ marginTop: t.space.lg }}>
-                    <Row gutter={[t.space.lg, t.space.md]}>
-                      <Col xs={24} md={12}>
-                        <div className="meta-sm" style={{ marginBottom: t.space.xs }}>
-                          task_id（来自预览，只读）
-                        </div>
-                        <Input className="mono" readOnly value={prev.task_id} />
-                      </Col>
-                      <Col xs={24} md={12}>
-                        <div className="meta-sm" style={{ marginBottom: t.space.xs }}>
-                          expected_remote_head（来自预览，只读）
-                        </div>
-                        <Input className="mono" readOnly value={prev.head_sha} />
-                      </Col>
-                    </Row>
-                    <Space style={{ marginTop: t.space.lg }} wrap>
+                    <Space wrap>
                       <Popconfirm
-                        title="确认推送？该操作不可撤销"
-                        description="后端会再次校验审批票与 expected_remote_head；head 变更会拒绝。"
+                        title="确认将已批准的修复推送至远端分支？"
+                        description="该操作不可撤销；服务端会再次核验全部高危审批单与当前代码提交是否一致。"
                         okText="确认推送"
                         okButtonProps={{ danger: true }}
                         cancelText="取消"
@@ -411,11 +396,12 @@ export default function FixPush() {
                         }}
                       >
                         <Button danger type="primary" icon={<SendOutlined />} loading={busy}>
-                          确认推送
+                          确认推送修复
                         </Button>
                       </Popconfirm>
                       <span className="meta-sm">
-                        推送目标为当前 head 对应的修复分支；失败会返回明确状态。
+                        将基于提交 {(prev.head_sha || '').slice(0, 10)}{' '}
+                        创建并推送修复分支；若期间有新提交将自动中止保护。
                       </span>
                     </Space>
                   </div>

@@ -44,6 +44,10 @@ export default function ReportOutputCard({ state, patch }: Props) {
           <div className="meta-sm" style={{ marginTop: t.space.xs }}>
             裁决链：本设置 &gt; 实例 env（ARGUS_REPORT_MODE）&gt; detailed
           </div>
+          <div className="meta-sm" style={{ marginTop: t.space.xs }}>
+            简报结论图例：<b>Go</b> 无未解决意见可合入 · <b>有条件 Go</b> 须完成必做清单 ·{' '}
+            <b>No-Go</b> 禁止合入
+          </div>
         </Col>
 
         <Col xs={24} md={12}>

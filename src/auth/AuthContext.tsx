@@ -12,6 +12,7 @@ import {
   getCachedUser,
   getToken,
   isApiError,
+  onUnauthorized,
   setCachedUser,
   setToken,
   type Me,
@@ -23,6 +24,7 @@ interface AuthCtx {
   user: Me | null
   loading: boolean
   login: (username: string, password: string) => Promise<void>
+  loginWithSSOCode: (code: string) => Promise<void>
   logout: () => Promise<void>
   refresh: () => Promise<void>
   can: (key: keyof PermissionBits) => boolean
@@ -64,16 +66,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     defer(() => void refresh())
   }, [refresh])
 
-  const login = useCallback(
-    async (username: string, password: string) => {
-      const res = await api.login(username, password)
-      setToken(res.token)
-      setUser({ username: res.username, role: res.role, scope: res.scope })
-      setCachedUser({ username: res.username, role: res.role, scope: res.scope })
-      void refresh()
-    },
-    [refresh],
-  )
+  // 全局 401 会话过期自动清理本地态，引导回登录页并停止 SSE 空转。
+  useEffect(() => {
+    return onUnauthorized(() => {
+      setToken('')
+      setUser(null)
+      setCachedUser(null)
+    })
+  }, [])
+
+  const login = useCallback(async (username: string, password: string) => {
+    const res = await api.login(username, password)
+    setToken(res.token)
+    try {
+      const me = await api.me()
+      setUser(me)
+      setCachedUser(me)
+    } catch {
+      const fallback: Me = {
+        username: res.username,
+        role: res.role,
+        scope: res.scope,
+        permissions: {},
+      }
+      setUser(fallback)
+      setCachedUser(fallback)
+    }
+  }, [])
+
+  const loginWithSSOCode = useCallback(async (code: string) => {
+    const res = await api.ssoExchange(code)
+    setToken(res.token)
+    try {
+      const me = await api.me()
+      setUser(me)
+      setCachedUser(me)
+    } catch {
+      const fallback: Me = {
+        username: res.username,
+        role: res.role,
+        scope: res.scope,
+        permissions: {},
+      }
+      setUser(fallback)
+      setCachedUser(fallback)
+    }
+  }, [])
 
   const logout = useCallback(async () => {
     try {
@@ -92,8 +130,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, refresh, can }),
-    [user, loading, login, logout, refresh, can],
+    () => ({ user, loading, login, loginWithSSOCode, logout, refresh, can }),
+    [user, loading, login, loginWithSSOCode, logout, refresh, can],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

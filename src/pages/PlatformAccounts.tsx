@@ -66,7 +66,7 @@ interface FormValues {
 }
 
 export default function PlatformAccounts() {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const { user, can } = useAuth()
   const [editing, setEditing] = useState<PlatformAccountView | null>(null)
   // overrideKey 非空 = 从 env 只读卡进入「覆盖为账户」，平台类型锁死。
@@ -183,9 +183,9 @@ export default function PlatformAccounts() {
   )
 
   const onDelete = (a: PlatformAccountView) => {
-    Modal.confirm({
+    modal.confirm({
       title: `删除平台账户 ${platformLabel(a.key)}？`,
-      content: '删除后回退 env 装配（同名 env 存在则恢复），env 不存在才摘除该平台。',
+      content: '删除后若存在环境变量默认配置将自动回退，否则将从运行时摘除该平台接入。',
       okButtonProps: { danger: true },
       onOk: async () => {
         try {

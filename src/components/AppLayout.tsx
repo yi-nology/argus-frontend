@@ -18,12 +18,31 @@ import {
   MenuOutlined,
   CloudServerOutlined,
   TeamOutlined,
+  AuditOutlined,
+  BulbOutlined,
 } from '@ant-design/icons'
 import { Link, Outlet, useLocation, useNavigate } from '@umijs/max'
 import { useAuth } from '../auth/AuthContext'
 import { t } from '../theme/tokens'
+import { useThemePreference, type ThemePreference } from '../theme/useThemeMode'
+import ErrorBoundary from './ErrorBoundary'
 import VersionGuard from './VersionGuard'
 import type { PermissionBits } from '../api/client'
+
+const ROLE_DISPLAY: Record<string, string> = {
+  admin: '管理员',
+  maintainer: '代码审批人',
+  operator: '任务发起员',
+  auditor: '合规审计员',
+  viewer: '只读成员',
+  token: 'API 令牌',
+}
+
+const THEME_LABEL: Record<ThemePreference, string> = {
+  system: '跟随系统',
+  light: '浅色主题',
+  dark: '深色主题',
+}
 
 /**
  * 侧栏导航：纯语义 nav + Umi Link，**不依赖 antd Menu**。
@@ -75,8 +94,15 @@ const NAV: NavItem[] = [
   {
     key: '/invites',
     icon: <UserAddOutlined />,
-    label: '邀请成员',
+    label: '成员与邀请',
     perm: 'manage_membership',
+    group: 'admin',
+  },
+  {
+    key: '/audit',
+    icon: <AuditOutlined />,
+    label: '审计日志',
+    perm: 'read_audit',
     group: 'admin',
   },
   {
@@ -138,6 +164,7 @@ function NavList({
                 <li key={n.key}>
                   <Link
                     to={n.key}
+                    className={active ? undefined : 'nav-link'}
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     style={{
@@ -187,16 +214,13 @@ export default function AppLayout() {
   const nav = useNavigate()
   const loc = useLocation()
   const { user, logout, can } = useAuth()
-  // md(768) 以下：固定侧栏让位给 Drawer 抽屉。useBreakpoint 首帧返回
-  // 空对象 → compact=false（先渲染桌面形态），匹配结果到达后再切换，
-  // 避免宽屏首帧闪抽屉。
+  const { preference, cyclePreference } = useThemePreference()
   const screens = Grid.useBreakpoint()
   const compact = screens.md === false
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   const visible = NAV.filter((n) => {
     if (!n.perm) return true
-    // 静态超管 token（无 permissions 投影）默认全可见；服务端仍二次判定。
     if (!user?.permissions) return true
     return can(n.perm)
   })
@@ -208,7 +232,9 @@ export default function AppLayout() {
     },
   )
 
-  const newTaskBtn = (
+  const canCreateReview = !user?.permissions || can('request_review')
+
+  const newTaskBtn = canCreateReview ? (
     <div style={{ padding: t.space.lg }}>
       <Button
         block
@@ -222,7 +248,7 @@ export default function AppLayout() {
         新建审查
       </Button>
     </div>
-  )
+  ) : null
 
   return (
     <div style={{ minHeight: '100vh', background: t.color.canvas }}>
@@ -249,21 +275,52 @@ export default function AppLayout() {
             style={{ flex: '0 0 auto' }}
           />
         )}
-        <Typography.Text strong style={{ fontSize: t.font.lg, letterSpacing: 0.2 }}>
-          Argus
-        </Typography.Text>
-        {!compact && <Tag style={{ marginInlineEnd: 0 }}>审查工作台</Tag>}
+        <Link
+          to="/dashboard"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: t.space.sm,
+            textDecoration: 'none',
+            color: t.color.text,
+          }}
+        >
+          <Typography.Text strong style={{ fontSize: t.font.lg, letterSpacing: 0.2 }}>
+            Argus
+          </Typography.Text>
+          {!compact && <Tag style={{ marginInlineEnd: 0 }}>审查工作台</Tag>}
+        </Link>
         <div style={{ flex: 1 }} />
-        <Space>
+        <Space size={t.space.sm}>
+          {user?.tenant && !compact && (
+            <Tag style={{ marginInlineEnd: 0 }}>租户：{user.tenant}</Tag>
+          )}
+          <Button
+            size="small"
+            type="text"
+            icon={<BulbOutlined />}
+            aria-label={`切换主题（当前：${THEME_LABEL[preference]}）`}
+            onClick={cyclePreference}
+          >
+            {compact ? null : THEME_LABEL[preference]}
+          </Button>
           {!compact && (
             <>
-              <Tag color="blue">{user?.role || user?.scope || '—'}</Tag>
+              <Tag color="blue">
+                {ROLE_DISPLAY[user?.role || ''] || user?.role || user?.scope || '—'}
+              </Tag>
               <Typography.Text type="secondary">{user?.username}</Typography.Text>
             </>
           )}
           <Dropdown
             menu={{
               items: [
+                {
+                  key: 'me',
+                  icon: <IdcardOutlined />,
+                  label: '个人权限与安全',
+                  onClick: () => nav('/me'),
+                },
                 {
                   key: 'logout',
                   icon: <LogoutOutlined />,
@@ -330,7 +387,9 @@ export default function AppLayout() {
         </Drawer>
 
         <main style={{ flex: 1, minWidth: 0, minHeight: 360 }}>
-          <Outlet />
+          <ErrorBoundary area="当前页面" key={loc.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
       <VersionGuard />

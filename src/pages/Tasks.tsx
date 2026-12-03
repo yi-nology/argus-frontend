@@ -19,8 +19,9 @@ import {
   Typography,
 } from 'antd'
 import { PlayCircleOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import { useNavigate, useSearchParams } from '@umijs/max'
+import { Link, useNavigate, useSearchParams } from '@umijs/max'
 import { api, defaultPlatform, errMsg, type TaskRow } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import { LoadError, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
 import RepoPicker, {
   useConsoleOptions,
@@ -42,16 +43,31 @@ export default function Tasks() {
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const { message } = App.useApp()
+  const { user, can } = useAuth()
+  const canCreate = !user?.permissions || can('request_review')
   const opts = useConsoleOptions()
 
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [status, setStatus] = useState<string>('')
-  const [repoFilter, setRepoFilter] = useState<string>('')
-  const [kindFilter, setKindFilter] = useState<string>('')
-  const [kw, setKw] = useState('')
-  const [q, setQ] = useState('')
+  // 筛选与分页状态与 URL 同步：点进任务详情后返回，搜索与页码完整保留
+  const status = params.get('status') || ''
+  const repoFilter = params.get('repoFilter') || ''
+  const kindFilter = params.get('kind') || ''
+  const q = params.get('q') || ''
+  const page = Math.max(1, Number(params.get('page') || 1) || 1)
+  const pageSize = 20
+  const [kw, setKw] = useState(q)
   const [form] = Form.useForm()
   const [coords, setCoords] = useState<Coords>(EMPTY_COORDS)
+
+  const updateFilter = (patch: Record<string, string | number | undefined>) => {
+    const next = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(patch)) {
+      const sv = v === undefined || v === null ? '' : String(v)
+      if (!sv || (k === 'page' && sv === '1')) next.delete(k)
+      else next.set(k, sv)
+    }
+    setParams(next, { replace: true })
+  }
 
   // 响应侧栏「+ 新建审查」（/tasks?new=1）或其他页面带 PR 坐标跳来「前往发起审查」。
   const paramStr = params.toString()
@@ -69,7 +85,12 @@ export default function Tasks() {
         if (n) form.setFieldsValue({ number: Number(n) || undefined })
       }
       setDrawerOpen(true)
-      setParams({}, { replace: true })
+      sp.delete('new')
+      sp.delete('platform')
+      sp.delete('owner')
+      sp.delete('repo')
+      sp.delete('number')
+      setParams(sp, { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramStr])
@@ -99,16 +120,17 @@ export default function Tasks() {
   }))
 
   const {
-    data: list = [],
+    data: paged,
     loading,
     errorText: loadErr,
     refresh,
   } = useApi(
     async () => {
       const parsed = repoFilter ? parseRepoKey(repoFilter) : null
-      return api.listTasks({
+      return api.listTasksPaged({
         status: status || undefined,
-        limit: 50,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
         platform: parsed?.platform || undefined,
         owner: parsed?.owner || undefined,
         repo: parsed?.repo || undefined,
@@ -116,8 +138,10 @@ export default function Tasks() {
         q: q || undefined,
       })
     },
-    { refreshDeps: [status, repoFilter, kindFilter, q], errorFallback: '加载失败' },
+    { refreshDeps: [status, repoFilter, kindFilter, q, page], errorFallback: '加载任务列表失败' },
   )
+  const list = paged?.tasks ?? []
+  const totalCount = paged?.total ?? 0
 
   useSseRefresh(
     (e) => !!e.type?.startsWith('task.'),
@@ -174,16 +198,18 @@ export default function Tasks() {
             审查任务
           </Typography.Title>
           <Typography.Paragraph className="page-sub">
-            跟踪全部代码审查任务；webhook 与手动创建同语义，同 head 自动去重，状态经 SSE 实时刷新。
+            统一跟踪自动触发与手动发起的代码审查任务，状态实时同步。
           </Typography.Paragraph>
         </div>
         <Space>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
             刷新
           </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawerOpen(true)}>
-            发起审查
-          </Button>
+          {canCreate && (
+            <Button icon={<PlusOutlined />} onClick={() => setDrawerOpen(true)}>
+              发起审查
+            </Button>
+          )}
         </Space>
       </div>
 
@@ -195,7 +221,7 @@ export default function Tasks() {
           <Segmented
             size="small"
             value={status}
-            onChange={(v) => setStatus(v as string)}
+            onChange={(v) => updateFilter({ status: v as string, page: 1 })}
             options={statusOptions}
           />
         }
@@ -207,7 +233,7 @@ export default function Tasks() {
             placeholder="全部仓库"
             style={{ width: 260 }}
             value={repoFilter || undefined}
-            onChange={(v) => setRepoFilter(v || '')}
+            onChange={(v) => updateFilter({ repoFilter: v || '', page: 1 })}
             options={repoFilterOptions}
           />
           <Select
@@ -215,16 +241,16 @@ export default function Tasks() {
             placeholder="全部类型"
             style={{ width: 140 }}
             value={kindFilter || undefined}
-            onChange={(v) => setKindFilter(v || '')}
+            onChange={(v) => updateFilter({ kind: v || '', page: 1 })}
             options={kindFilterOptions}
           />
           <Input.Search
             allowClear
-            placeholder="搜索 ID / PR 号 / head"
+            placeholder="搜索任务 ID / PR 号 / 提交"
             style={{ width: 230 }}
             value={kw}
             onChange={(e) => setKw(e.target.value)}
-            onSearch={(v) => setQ(v.trim())}
+            onSearch={(v) => updateFilter({ q: v.trim(), page: 1 })}
           />
         </Space>
 
@@ -234,38 +260,35 @@ export default function Tasks() {
           dataSource={list}
           scroll={{ x: 880 }}
           pagination={{
-            pageSize: 20,
+            current: page,
+            pageSize,
+            total: totalCount,
             showSizeChanger: false,
-            showTotal: (total) => `共 ${total} 条`,
-          }}
-          onRow={(r) => {
-            const open = () => nav(`/tasks/${r.id || r.task_id}`)
-            return {
-              onClick: open,
-              tabIndex: 0,
-              style: { cursor: 'pointer' },
-              onKeyDown: (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  open()
-                }
-              },
-            }
+            showTotal: (tot) => `共 ${tot} 条`,
+            onChange: (p) => updateFilter({ page: p }),
           }}
           columns={[
             {
               title: 'PR / MR',
-              render: (_, r) => (
-                <Space size={t.space.xs} wrap={false}>
-                  <Tag style={{ marginInlineEnd: 0 }}>{platformLabel(r.platform)}</Tag>
-                  <span className="mono t-sm">
-                    {r.owner}/{r.repo}
-                  </span>
-                  <span className="mono t-sm t-semibold" style={{ color: t.color.accent }}>
-                    #{r.number}
-                  </span>
-                </Space>
-              ),
+              render: (_, r) => {
+                const tid = r.id || r.task_id || ''
+                return (
+                  <Link
+                    to={`/tasks/${tid}`}
+                    style={{ textDecoration: 'none', color: 'inherit' }}
+                  >
+                    <Space size={t.space.xs} wrap={false}>
+                      <Tag style={{ marginInlineEnd: 0 }}>{platformLabel(r.platform)}</Tag>
+                      <span className="mono t-sm">
+                        {r.owner}/{r.repo}
+                      </span>
+                      <span className="mono t-sm t-semibold" style={{ color: t.color.accent }}>
+                        #{r.number}
+                      </span>
+                    </Space>
+                  </Link>
+                )
+              },
             },
             {
               title: '类型',
@@ -276,6 +299,7 @@ export default function Tasks() {
               title: '状态',
               width: 106,
               dataIndex: 'status',
+              sorter: (a, b) => (a.status || '').localeCompare(b.status || ''),
               render: (s: string) => <StatusDot status={s} />,
             },
             {
@@ -285,17 +309,23 @@ export default function Tasks() {
               render: (v: string) => (v ? <VerdictBadge verdict={v} /> : '—'),
             },
             {
-              title: 'ID',
+              title: '任务 ID',
               dataIndex: 'id',
               width: 136,
-              render: (_, r) => (
-                <span className="mono meta-sm">{(r.id || r.task_id || '').slice(0, 12)}</span>
-              ),
+              render: (_, r) => {
+                const tid = r.id || r.task_id || ''
+                return (
+                  <Link to={`/tasks/${tid}`} className="mono meta-sm">
+                    {tid.slice(0, 12)}
+                  </Link>
+                )
+              },
             },
             {
               title: '创建时间',
               dataIndex: 'created_at',
-              width: 148,
+              width: 156,
+              sorter: (a, b) => (a.created_at || '').localeCompare(b.created_at || ''),
               render: (v: string) => <span className="mono meta-sm">{fmtTime(v)}</span>,
             },
           ]}

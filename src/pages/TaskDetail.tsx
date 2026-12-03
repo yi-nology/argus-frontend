@@ -1,28 +1,53 @@
-import { Alert, Button, Descriptions, Space, Spin, Tooltip, Typography } from 'antd'
+import { Alert, App, Button, Descriptions, Space, Spin, Tooltip, Typography } from 'antd'
 import ReportMarkdown from '../components/ReportMarkdown'
 import { ThoughtChain } from '@ant-design/x'
 import {
   ArrowLeftOutlined,
   BugOutlined,
+  CopyOutlined,
   MergeCellsOutlined,
+  QuestionCircleOutlined,
   SafetyCertificateOutlined,
   SendOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useParams } from '@umijs/max'
 import { api, errMsg, isApiError } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import { EmptyHint, MetaLine, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
 import { useSseRefresh } from '../hooks/useSseRefresh'
-import { fmtTime, kindLabel } from '../constants/vocab'
+import { fmtNum, fmtTime, kindLabel } from '../constants/vocab'
 import { t } from '../theme/tokens'
 
 /** 跨页入口在无 PR 坐标（本地任务）时统一禁用提示。 */
 const NO_PR_HINT = '该任务没有 PR 坐标（本地任务）'
 
+const FIX_STATUS_TEXT: Record<string, string> = {
+  await_approval: '待高危修复审批',
+  await_confirm: '审批齐备，待确认推送',
+  pushed: '已推送修复分支',
+  cr_created: '已创建修复 PR',
+  cr_existed: '已有对应修复 PR',
+  failed: '推送失败',
+}
+
+const STAGE_TEXT: Record<string, string> = {
+  r1: 'R1 需求解析',
+  r2: 'R2 变更理解',
+  r3: 'R3 完成度核验',
+  r4: 'R4 多专家审查',
+  r35: 'R3.5 反思与证据校验',
+  r5: 'R5 终审裁决',
+  poster: '回帖交付',
+}
+
 export default function TaskDetail() {
   const { taskId } = useParams<{ taskId: string }>()
   const nav = useNavigate()
+  const { message } = App.useApp()
+  const { user, can } = useAuth()
+  const canDecide = !user?.permissions || can('decide_review')
   const invalidId = !taskId || taskId === 'undefined'
 
   const {
@@ -111,17 +136,43 @@ export default function TaskDetail() {
   return (
     <div className="page">
       <Space style={{ marginBottom: t.space.md }}>
-        <Button icon={<ArrowLeftOutlined />} onClick={() => nav('/tasks')}>
+        <Button icon={<ArrowLeftOutlined />} onClick={() => nav(-1)}>
           返回任务列表
         </Button>
       </Space>
       <Typography.Title level={3} className="page-title">
         {pr}
       </Typography.Title>
-      <Typography.Paragraph className="page-sub mono">
-        任务 {(task.id || taskId || '').slice(0, 20)} · {kindLabel(task.kind)} · head{' '}
-        {task.head_sha || '—'} · 创建于 {fmtTime(task.created_at)}
-      </Typography.Paragraph>
+      <Space wrap size={t.space.sm} className="page-sub mono" style={{ marginBottom: t.space.lg }}>
+        <span>任务 {(task.id || taskId || '').slice(0, 20)}</span>
+        <Button
+          size="small"
+          type="text"
+          icon={<CopyOutlined />}
+          onClick={() => {
+            void navigator.clipboard?.writeText(task.id || taskId || '')
+            message.success('已复制完整任务 ID')
+          }}
+        >
+          复制 ID
+        </Button>
+        <span>· {kindLabel(task.kind)}</span>
+        <span>· 提交 {(task.head_sha || '—').slice(0, 12)}</span>
+        {task.head_sha && (
+          <Button
+            size="small"
+            type="text"
+            icon={<CopyOutlined />}
+            onClick={() => {
+              void navigator.clipboard?.writeText(task.head_sha || '')
+              message.success('已复制完整提交 SHA')
+            }}
+          >
+            复制 SHA
+          </Button>
+        )}
+        <span>· 创建于 {fmtTime(task.created_at)}</span>
+      </Space>
 
       <Panel className="section">
         <Descriptions
@@ -140,12 +191,16 @@ export default function TaskDetail() {
             {
               key: 'fix',
               label: '修复状态',
-              children: <span className="mono">{task.fix_status || '—'}</span>,
+              children: (
+                <span>
+                  {task.fix_status ? FIX_STATUS_TEXT[task.fix_status] || task.fix_status : '—'}
+                </span>
+              ),
             },
             {
               key: 'tok',
               label: 'Token 用量',
-              children: <span className="mono">{task.tokens_used ?? '—'}</span>,
+              children: <span className="mono">{fmtNum(task.tokens_used ?? null)}</span>,
             },
             {
               key: 'reply',
@@ -168,7 +223,7 @@ export default function TaskDetail() {
                 if (floor + cap === 0) return <span className="mono">—</span>
                 return (
                   <Tooltip
-                    title={`低于级别地板 ${floor} 条；超出数量上限 ${cap} 条（完整结果见报告尾注）`}
+                    title={`低于最低严重级别 ${floor} 条；超出单报告上限 ${cap} 条（完整结果见报告尾注）`}
                   >
                     <span className="mono">{floor + cap} 条</span>
                   </Tooltip>
@@ -184,20 +239,13 @@ export default function TaskDetail() {
         />
         <Space style={{ marginTop: t.space.md }} wrap>
           <Button
-            icon={<SafetyCertificateOutlined />}
+            type="primary"
+            icon={<QuestionCircleOutlined />}
             disabled={!hasPR}
             title={hasPR ? undefined : NO_PR_HINT}
-            onClick={() => nav(`/approvals${q}`)}
+            onClick={() => nav(`/assistant${q}`)}
           >
-            审批票
-          </Button>
-          <Button
-            icon={<MergeCellsOutlined />}
-            disabled={!hasPR}
-            title={hasPR ? undefined : NO_PR_HINT}
-            onClick={() => nav(`/merges${q}`)}
-          >
-            合并资格
+            审查问答
           </Button>
           <Button
             icon={<BugOutlined />}
@@ -207,14 +255,34 @@ export default function TaskDetail() {
           >
             意见治理
           </Button>
-          <Button
-            icon={<SendOutlined />}
-            disabled={!hasPR}
-            title={hasPR ? undefined : NO_PR_HINT}
-            onClick={() => nav(`/fix-push${q}`)}
-          >
-            受控推送
-          </Button>
+          {canDecide && (
+            <>
+              <Button
+                icon={<SafetyCertificateOutlined />}
+                disabled={!hasPR}
+                title={hasPR ? undefined : NO_PR_HINT}
+                onClick={() => nav(`/approvals${q}`)}
+              >
+                修复审批
+              </Button>
+              <Button
+                icon={<MergeCellsOutlined />}
+                disabled={!hasPR}
+                title={hasPR ? undefined : NO_PR_HINT}
+                onClick={() => nav(`/merges${q}`)}
+              >
+                合并资格门
+              </Button>
+              <Button
+                icon={<SendOutlined />}
+                disabled={!hasPR}
+                title={hasPR ? undefined : NO_PR_HINT}
+                onClick={() => nav(`/fix-push${q}`)}
+              >
+                受控推送
+              </Button>
+            </>
+          )}
         </Space>
       </Panel>
 
@@ -227,8 +295,11 @@ export default function TaskDetail() {
           <ThoughtChain
             items={stages.map((s) => ({
               key: s.stage,
-              title: <span className="t-sm">{s.stage}</span>,
-              // done=true → success；未完成走默认 pending 态。
+              title: (
+                <span className="t-sm">
+                  {STAGE_TEXT[s.stage.toLowerCase()] || s.stage}
+                </span>
+              ),
               status: s.done ? ('success' as const) : undefined,
             }))}
           />

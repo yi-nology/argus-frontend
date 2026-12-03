@@ -70,9 +70,12 @@ export default function Findings() {
   const [siderOpen, setSiderOpen] = useState(false)
 
   const [selected, setSelected] = useState<Coords | null>(() => parseRepoFromParams(params))
+  const prFilter = (params.get('number') || '').trim()
   const [status, setStatus] = useState('')
   const [sev, setSev] = useState('')
   const [kw, setKw] = useState('')
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([])
+  const [batchBusy, setBatchBusy] = useState(false)
   const autoPickedRef = useRef(false)
 
   const refreshDirectory = useCallback(() => {
@@ -137,12 +140,13 @@ export default function Findings() {
         status: st || undefined,
         limit: FINDINGS_LIMIT,
       }),
-    { manual: true, errorFallback: '查询失败（需要 read 档 token 且仓库在授权范围内）' },
+    { manual: true, errorFallback: '意见列表加载失败，请确认账号具备该仓库查看权限' },
   )
 
   const selectedKey = repoKey(selected)
   useEffect(() => {
     if (selected && selectedKey) {
+      setSelectedRowKeys([])
       void query(selected, status)
     } else {
       resetQuery()
@@ -169,7 +173,7 @@ export default function Findings() {
       message.success(r.matched ? '已抑制（下一轮审查起不再上报）' : '已登记抑制（下轮起生效）')
       reload()
     },
-    onError: (e) => message.error(errMsg(e, '抑制失败（需要 admin 档 token 且仓库在授权范围内）')),
+    onError: (e) => message.error(errMsg(e, '抑制失败，请确认账号具备管理员权限')),
   })
 
   const { run: restoreRun } = useApi(api.restoreFinding, {
@@ -179,7 +183,7 @@ export default function Findings() {
       else message.warning('未找到该指纹的抑制记录')
       reload()
     },
-    onError: (e) => message.error(errMsg(e, '恢复失败（需要 admin 档 token）')),
+    onError: (e) => message.error(errMsg(e, '恢复失败，请确认账号具备管理员权限')),
   })
 
   const rows = res?.findings ?? []
@@ -188,6 +192,7 @@ export default function Findings() {
   const topFiles = res?.top_files ?? []
 
   const visibleRows = rows.filter((r) => {
+    if (prFilter && String(r.number) !== prFilter) return false
     if (sev && (r.severity || '').toLowerCase() !== sev) return false
     if (kw) {
       const hay = `${r.file ?? ''} ${r.comment ?? ''} ${r.fingerprint}`
@@ -195,6 +200,35 @@ export default function Findings() {
     }
     return true
   })
+
+  const handleBatchSuppress = async () => {
+    if (!selected || selectedRowKeys.length === 0) return
+    const keySet = new Set(selectedRowKeys)
+    const items = visibleRows
+      .filter((r) => r.status !== 'suppressed' && keySet.has(`${r.number}:${r.fingerprint}`))
+      .map((r) => ({
+        platform: selected.platform,
+        owner: selected.owner,
+        repo: selected.repo,
+        number: String(r.number),
+        fingerprint: r.fingerprint,
+        comment: r.comment,
+      }))
+    if (items.length === 0) return
+    setBatchBusy(true)
+    try {
+      const out = await api.batchSuppressFindings(items)
+      message.success(
+        `批量抑制完成：成功 ${out.matched} 条${out.skipped ? `，跳过 ${out.skipped} 条` : ''}`,
+      )
+      setSelectedRowKeys([])
+      reload()
+    } catch (e) {
+      message.error(errMsg(e, '批量抑制失败'))
+    } finally {
+      setBatchBusy(false)
+    }
+  }
 
   const kwOptions = topFiles.map((f) => ({ value: f.file }))
 
@@ -365,7 +399,44 @@ export default function Findings() {
               )}
 
               <Panel
-                title="意见指纹清单"
+                title={
+                  <Space size={t.space.sm}>
+                    <span>意见指纹清单</span>
+                    {prFilter && (
+                      <Tag
+                        closable
+                        onClose={() => {
+                          if (selected) {
+                            setParams(
+                              {
+                                platform: selected.platform,
+                                owner: selected.owner,
+                                repo: selected.repo,
+                              },
+                              { replace: true },
+                            )
+                          }
+                        }}
+                      >
+                        仅看 PR #{prFilter}
+                      </Tag>
+                    )}
+                    {canWrite && selectedRowKeys.length > 0 && (
+                      <Popconfirm
+                        title={`确认批量抑制已选的 ${selectedRowKeys.length} 条意见？`}
+                        description="抑制后下一轮审查起不再重复上报；随时可恢复。"
+                        okText="确认抑制"
+                        okButtonProps={{ danger: true }}
+                        cancelText="取消"
+                        onConfirm={() => void handleBatchSuppress()}
+                      >
+                        <Button size="small" danger loading={batchBusy}>
+                          批量抑制（{selectedRowKeys.length}）
+                        </Button>
+                      </Popconfirm>
+                    )}
+                  </Space>
+                }
                 extra={
                   <Space wrap size={t.space.sm}>
                     <Segmented
@@ -416,7 +487,16 @@ export default function Findings() {
                   rowKey={(r) => `${r.number}:${r.fingerprint}`}
                   loading={loading}
                   dataSource={visibleRows}
-                  scroll={{ x: 840 }}
+                  scroll={{ x: 880 }}
+                  rowSelection={
+                    canWrite
+                      ? {
+                          selectedRowKeys,
+                          onChange: (keys) => setSelectedRowKeys(keys.map(String)),
+                          getCheckboxProps: (r) => ({ disabled: r.status === 'suppressed' }),
+                        }
+                      : undefined
+                  }
                   pagination={{
                     pageSize: PAGE_SIZE,
                     showSizeChanger: false,
@@ -426,16 +506,29 @@ export default function Findings() {
                     {
                       title: '级别',
                       width: 76,
+                      sorter: (a, b) => {
+                        const order: Record<string, number> = {
+                          critical: 4,
+                          high: 3,
+                          medium: 2,
+                          low: 1,
+                          info: 0,
+                        }
+                        return (
+                          (order[(a.severity || '').toLowerCase()] ?? 0) -
+                          (order[(b.severity || '').toLowerCase()] ?? 0)
+                        )
+                      },
                       render: (_, r) => (
                         <SeverityBadge severity={(r.severity || '').toLowerCase()} />
                       ),
                     },
                     {
                       title: '位置',
-                      width: 190,
+                      width: 220,
                       render: (_, r) => (
                         <div>
-                          <div className="mono meta-sm" style={{ wordBreak: 'break-all' }}>
+                          <div className="mono meta-sm file-loc">
                             {r.file ? `${r.file}:${r.line ?? 0}` : '—'}
                           </div>
                           {r.plugin && <div className="meta-sm">插件：{r.plugin}</div>}

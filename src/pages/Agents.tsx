@@ -17,7 +17,7 @@ import {
   Tooltip,
   Typography,
 } from 'antd'
-import { AppstoreOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ReloadOutlined } from '@ant-design/icons'
 import { api, errMsg, type AgentManifest } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { useConsoleOptions } from '../components/RepoPicker'
@@ -114,17 +114,23 @@ function EnabledSwitch({
   )
   if (unavailable) {
     return (
-      <Tooltip title={reason || '装配期不可用'}>
+      <Tooltip title={reason || '当前实例未装配该插件运行依赖，无法开启'}>
+        <span>{sw}</span>
+      </Tooltip>
+    )
+  }
+  if (disabled) {
+    return (
+      <Tooltip title="仅管理员（admin）可切换插件启停状态">
         <span>{sw}</span>
       </Tooltip>
     )
   }
   if (checked) {
-    // 关闭二次确认（Popconfirm 包裹；确认才落开关）
     return (
       <Popconfirm
         title="停用插件"
-        description="停用后立即生效，重启不丢失；影响所有仓库的审查派发。"
+        description="停用后立即生效且重启保留，将影响全局审查派发。"
         okText="停用"
         cancelText="取消"
         onConfirm={() => onChange(false)}
@@ -159,7 +165,6 @@ export default function Agents() {
     {
       refreshDeps: [repoKey],
       errorFallback: '插件清单加载失败',
-      onError: (e) => message.error(errMsg(e, '插件清单加载失败')),
     },
   )
   const agents = data?.agents ?? []
@@ -192,13 +197,11 @@ export default function Agents() {
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">
-            <AppstoreOutlined style={{ marginRight: t.space.sm }} />
             插件能力
           </Typography.Title>
           <Typography.Paragraph className="page-sub">
-            已装配插件（{enabledCount}/{agents.length} 启用）及其触发条件与运行约束；开关（admin）
-            立即生效、重启不丢失。选仓库可查 <span className="mono">.reviewagents.yaml</span>{' '}
-            按仓生效视图。
+            已装配 {agents.length} 个审查插件（{enabledCount} 个启用），管理员切换开关后全局实时生效。选择具体仓库可预览仓内{' '}
+            <span className="mono">.reviewagents.yaml</span> 生效规则。
           </Typography.Paragraph>
         </div>
         <Space wrap>

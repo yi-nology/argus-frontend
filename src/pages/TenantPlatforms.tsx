@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   App,
   Button,
+  Popconfirm,
   Space,
   Switch,
   Table,
@@ -110,24 +111,41 @@ export default function TenantPlatforms() {
             : '跟随基线快照'
         return (
           <Space size={t.space.xs}>
-            <Tooltip title={tip}>
-              <Switch
-                size="small"
-                checked={cell.enabled}
-                disabled={cell.forced || busy === keyOf(row.id, p)}
-                onChange={(v) => void toggle(row.id, p, v)}
-              />
-            </Tooltip>
-            {cell.forced && <Tag>profile</Tag>}
+            <Popconfirm
+              title={`确认${cell.enabled ? '关闭' : '启用'}租户「${row.id}」对 ${platformLabel(p)} 的接入？`}
+              description={
+                cell.enabled
+                  ? '关闭后该租户将立即停止接收该平台的审查任务与拉取操作。'
+                  : '启用后该租户可使用该已配置的代码平台发起审查。'
+              }
+              okText={cell.enabled ? '确认关闭' : '确认启用'}
+              okButtonProps={{ danger: cell.enabled }}
+              cancelText="取消"
+              disabled={cell.forced || busy === keyOf(row.id, p)}
+              onConfirm={() => void toggle(row.id, p, !cell.enabled)}
+            >
+              <span>
+                <Tooltip title={tip}>
+                  <Switch
+                    size="small"
+                    checked={cell.enabled}
+                    disabled={cell.forced || busy === keyOf(row.id, p)}
+                  />
+                </Tooltip>
+              </span>
+            </Popconfirm>
+            {cell.forced && <Tag>配置锁定</Tag>}
             {cell.explicit && !cell.forced && (
-              <Button
-                size="small"
-                type="link"
-                loading={busy === keyOf(row.id, p)}
-                onClick={() => void reset(row.id, p)}
+              <Popconfirm
+                title={`恢复租户「${row.id}」的 ${platformLabel(p)} 为默认策略？`}
+                okText="确认恢复"
+                cancelText="取消"
+                onConfirm={() => void reset(row.id, p)}
               >
-                恢复
-              </Button>
+                <Button size="small" type="link" loading={busy === keyOf(row.id, p)}>
+                  恢复
+                </Button>
+              </Popconfirm>
             )}
           </Space>
         )

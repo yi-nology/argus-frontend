@@ -25,8 +25,8 @@ export function PermissionBanners({
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          title={`当前账号无${noun}裁定权限`}
-          description={`${noun}属于 maintainer 角色；当前角色为 ${user?.role || '—'}。read 档仍可查看审查结果与报告。`}
+          title={`当前账号无${noun}权限`}
+          description={`${noun}属于 maintainer 角色；当前角色为 ${user?.role || '—'}。只读账号仍可查看审查结果与报告。`}
         />
       )}
       {forbidden && (
@@ -35,7 +35,7 @@ export function PermissionBanners({
           showIcon
           style={{ marginBottom: 16 }}
           title={`${noun}请求被拒绝（403）`}
-          description={`该接口要求 admin 档 + 业务裁定角色（maintainer）。平台 admin 刻意无${noun}权，防止平台管理员越权改码。`}
+          description={`该操作需要业务裁定权（maintainer 角色或部署超管 token）。平台 admin 刻意无${noun}权，防止平台管理员越权改码。`}
         />
       )}
     </>

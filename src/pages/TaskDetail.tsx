@@ -66,6 +66,7 @@ export default function TaskDetail() {
           isApiError(e) && e.status === 403
             ? '无权查看该任务（当前账号的仓库范围不包含该仓库）'
             : errMsg(e, '加载失败'),
+          { cause: e },
         )
       }
     },

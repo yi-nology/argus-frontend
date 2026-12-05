@@ -25,8 +25,8 @@ export function PermissionBanners({
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          title={`当前账号无${noun}权限`}
-          description={`${noun}属于 maintainer 角色；当前角色为 ${user?.role || '—'}。只读账号仍可查看审查结果与报告。`}
+          title={`当前账号无${noun}权限，但可查看决策依据`}
+          description={`${noun}属于 maintainer 角色；当前角色为 ${user?.role || '—'}。你仍可阅读审查意见、人工处置与合并门禁（辅助决策）；执行合并/推送/审批需 maintainer 或部署超管。`}
         />
       )}
       {forbidden && (

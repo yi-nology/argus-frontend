@@ -1,19 +1,51 @@
 /**
- * Merges —— 合并资格门工作台（v9.6.0 Master-Detail 重构）。
+ * Merges —— 合并资格门工作台（v9.6.0 Master-Detail 重构 · v9.11.0 决策依据）。
  * 左侧最近 PR 一键切换并自动执行资格检查；顶栏集成同 PR 视角横切条；
- * 主区聚焦 7 项资格门清单与「1. 预览候选 → 2. 确认合并 → 读回对账」受控写链。
+ * 主区：①人工决策依据（审查意见 + 人工回复/处置 + 问答）②7 项资格门清单
+ * ③「1. 预览候选 → 2. 确认合并 → 读回对账」受控写链。
+ *
+ * 产品语义：评论与人工回复（suppress/restore/ignore/QA）是人类辅助决策合并的
+ * **重要依据**——先读依据，再看门禁，最后点合并。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, App, Button, Col, Popconfirm, Row, Space, Spin, Tag, Typography } from 'antd'
+import {
+  Alert,
+  App,
+  Button,
+  Col,
+  Collapse,
+  List,
+  Popconfirm,
+  Row,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd'
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
+  CommentOutlined,
   MergeCellsOutlined,
   ReloadOutlined,
   SyncOutlined,
+  ToolOutlined,
 } from '@ant-design/icons'
-import { api, errMsg, isApiError, type MergeEligibility } from '../api/client'
-import { EmptyState, Panel, StatCard } from '../components/Widgets'
+import {
+  api,
+  errMsg,
+  isApiError,
+  type MergeDecisionBasis,
+  type MergeEligibility,
+} from '../api/client'
+import {
+  EmptyState,
+  EmptyHint,
+  Panel,
+  SeverityBadge,
+  StatCard,
+  VerdictBadge,
+} from '../components/Widgets'
 import { PermissionBanners, useCanDecide } from '../components/PermissionBanners'
 import PRDirectoryPanel from '../components/workbench/PRDirectoryPanel'
 import PRScopeTabs from '../components/workbench/PRScopeTabs'
@@ -23,12 +55,38 @@ import type { PRTarget } from '../components/workbench/types'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 
+/** 人工处置徽章（决策视角词表，与后端 human_disposition 对齐）。 */
+function DispositionTag({ value }: { value: string }) {
+  const map: Record<string, { text: string; color: string }> = {
+    pending: { text: '待处理', color: 'orange' },
+    suppressed: { text: '已标误报', color: 'green' },
+    ignored: { text: '已忽略', color: 'default' },
+    addressed: { text: '已修复', color: 'blue' },
+    stale: { text: '待确认', color: 'gold' },
+  }
+  const m = map[value] || { text: value || '—', color: 'default' }
+  return (
+    <Tag color={m.color} style={{ marginInlineEnd: 0 }}>
+      {m.text}
+    </Tag>
+  )
+}
+
+const SIGNAL_KIND: Record<string, string> = {
+  suppress: '误报抑制',
+  restore: '恢复上报',
+  ignore: '明确忽略',
+  qa: '问答回复',
+}
+
 export default function Merges() {
   const { message } = App.useApp()
   const canDecide = useCanDecide()
-  const dir = usePRDirectory({ autoSelect: canDecide })
+  // 决策依据对全部登录角色可读；列表自动选中不再绑 decide。
+  const dir = usePRDirectory({ autoSelect: true })
 
   const [elig, setElig] = useState<MergeEligibility | null>(null)
+  const [basis, setBasis] = useState<MergeDecisionBasis | null>(null)
   const [op, setOp] = useState<{
     op_id?: string
     eligible?: boolean
@@ -62,28 +120,49 @@ export default function Merges() {
     },
   )
 
+  const {
+    loading: basisLoading,
+    run: runBasis,
+  } = useApi(
+    (target: PRTarget) =>
+      api.mergeDecisionBasis({
+        platform: target.platform,
+        owner: target.owner,
+        repo: target.repo,
+        number: String(target.number),
+      }),
+    {
+      manual: true,
+      errorFallback: '决策依据加载失败',
+      onSuccess: (r) => setBasis(r),
+      onError: () => setBasis(null),
+    },
+  )
+
   const checkErr = forbidden ? '' : errorText
 
   const check = useCallback(
     (target: PRTarget | null = dir.selected, preserveOp = false) => {
-      if (!target || !canDecide) return
+      if (!target) return
       setForbidden(false)
       if (!preserveOp) setOp(null)
       void runCheck(target)
+      void runBasis(target)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dir.selected, canDecide],
+    [dir.selected],
   )
 
   useEffect(() => {
-    if (dir.selected && dir.selectedKey && canDecide) {
+    if (dir.selected && dir.selectedKey) {
       check(dir.selected)
     } else {
       setElig(null)
+      setBasis(null)
       setOp(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dir.selectedKey, canDecide])
+  }, [dir.selectedKey])
 
   const { loading: previewing, run: runPreview } = useApi(
     () => {
@@ -151,7 +230,7 @@ export default function Merges() {
           loading={dir.loading}
           selected={dir.selected}
           options={dir.options}
-          disabled={!canDecide}
+          disabled={false}
           onSelect={dir.select}
           onRefresh={dir.refresh}
           inDrawer={inDrawer}
@@ -175,11 +254,11 @@ export default function Merges() {
       headerRight={
         <>
           <PRScopeTabs target={dir.selected} />
-          {dir.selected && canDecide && (
+          {dir.selected && (
             <Button
               size="small"
               icon={<ReloadOutlined />}
-              loading={checking}
+              loading={checking || basisLoading}
               onClick={() => check()}
             >
               重检
@@ -263,6 +342,228 @@ export default function Merges() {
                   />
                 </Col>
               </Row>
+
+              {/* 人工决策依据：评论/回复/意见处置 —— 合并前必读材料 */}
+              <Panel
+                title={
+                  <span>
+                    <ToolOutlined style={{ marginInlineEnd: 6 }} />
+                    人工决策依据
+                    {basis && (
+                      <Tag
+                        color={basis.counts.blocking_open > 0 ? 'red' : 'green'}
+                        style={{ marginInlineStart: 8, marginInlineEnd: 0 }}
+                      >
+                        阻断 {basis.counts.blocking_open} · 已处置{' '}
+                        {basis.counts.suppressed + basis.counts.ignored + basis.counts.addressed}
+                      </Tag>
+                    )}
+                  </span>
+                }
+                extra={
+                  <span className="meta-sm">
+                    审查评论与人工回复（suppress / restore / 问答）是合并决策的重要依据
+                    {basisLoading ? ' · 加载中…' : ''}
+                  </span>
+                }
+                style={{ marginBottom: t.space.lg }}
+              >
+                {basis ? (
+                  <>
+                    <Alert
+                      type={basis.counts.blocking_open > 0 ? 'warning' : 'info'}
+                      showIcon
+                      style={{ marginBottom: t.space.md }}
+                      title={
+                        basis.counts.blocking_open > 0
+                          ? '存在未处理高危意见'
+                          : '人工处置摘要'
+                      }
+                      description={basis.advice}
+                    />
+
+                    <Row gutter={[t.space.sm, t.space.sm]} style={{ marginBottom: t.space.md }}>
+                      <Col xs={8} md={4}>
+                        <StatCard
+                          label="待处理"
+                          value={basis.counts.open}
+                          tone={basis.counts.open ? 'attention' : 'success'}
+                          hint="open 意见"
+                        />
+                      </Col>
+                      <Col xs={8} md={4}>
+                        <StatCard
+                          label="已标误报"
+                          value={basis.counts.suppressed}
+                          tone="success"
+                          hint="人工 suppress"
+                        />
+                      </Col>
+                      <Col xs={8} md={4}>
+                        <StatCard
+                          label="已忽略"
+                          value={basis.counts.ignored}
+                          hint="人工明确忽略"
+                        />
+                      </Col>
+                      <Col xs={8} md={4}>
+                        <StatCard
+                          label="已修复"
+                          value={basis.counts.addressed}
+                          tone="success"
+                          hint="后续提交归因"
+                        />
+                      </Col>
+                      <Col xs={8} md={4}>
+                        <StatCard
+                          label="待确认"
+                          value={basis.counts.stale}
+                          tone={basis.counts.stale ? 'attention' : 'default'}
+                          hint="本轮未复现"
+                        />
+                      </Col>
+                      <Col xs={8} md={4}>
+                        <StatCard
+                          label="审查结论"
+                          value={<VerdictBadge verdict={basis.review_verdict} />}
+                          hint={basis.review_task_id || '—'}
+                        />
+                      </Col>
+                    </Row>
+
+                    {basis.findings.length > 0 ? (
+                      <Collapse
+                        ghost
+                        items={[
+                          {
+                            key: 'findings',
+                            label: (
+                              <span>
+                                <CommentOutlined style={{ marginInlineEnd: 6 }} />
+                                审查意见清单（{basis.findings.length} 条 · 按处置优先排序）
+                              </span>
+                            ),
+                            children: (
+                              <List
+                                size="small"
+                                dataSource={basis.findings}
+                                renderItem={(f) => {
+                                  const blocking =
+                                    f.human_disposition === 'pending' &&
+                                    (f.severity === 'critical' || f.severity === 'high')
+                                  return (
+                                    <List.Item
+                                      style={{
+                                        alignItems: 'flex-start',
+                                        borderInlineStart: `3px solid ${
+                                          blocking ? t.color.danger : t.color.borderMuted
+                                        }`,
+                                        paddingInlineStart: t.space.md,
+                                        marginBottom: t.space.sm,
+                                      }}
+                                    >
+                                      <Space align="start" size={t.space.md}>
+                                        <div style={{ minWidth: 160 }}>
+                                          <Space size={4} wrap>
+                                            <SeverityBadge severity={f.severity} />
+                                            <DispositionTag value={f.human_disposition} />
+                                          </Space>
+                                          <div
+                                            className="mono meta-sm"
+                                            style={{ marginTop: 4, wordBreak: 'break-all' }}
+                                          >
+                                            {f.file}:{f.line}
+                                          </div>
+                                          <div className="mono meta-sm">
+                                            fp:{f.fingerprint.slice(0, 8)}
+                                          </div>
+                                        </div>
+                                        <div style={{ flex: '1 1 auto' }}>
+                                          <Typography.Paragraph
+                                            style={{ marginBottom: 4 }}
+                                          >
+                                            {f.comment || '（无正文）'}
+                                          </Typography.Paragraph>
+                                          <Typography.Text type="secondary" className="meta-sm">
+                                            {f.plugin ? `插件 ${f.plugin} · ` : ''}
+                                            出现 {f.times_seen} 次
+                                            {f.status === 'suppressed' ? ' · 已抑制上报' : ''}
+                                            {f.staleness === 'stale' ? ' · 本轮未复现' : ''}
+                                          </Typography.Text>
+                                        </div>
+                                      </Space>
+                                    </List.Item>
+                                  )
+                                }}
+                              />
+                            ),
+                          },
+                          ...(basis.human_signals.length > 0
+                            ? [
+                                {
+                                  key: 'signals',
+                                  label: `人工回复与处置留痕（${basis.human_signals.length}）`,
+                                  children: (
+                                    <List
+                                      size="small"
+                                      dataSource={basis.human_signals}
+                                      renderItem={(s, i) => (
+                                        <List.Item key={`${s.kind}-${s.fingerprint || i}`}>
+                                          <Space align="start" size={t.space.md}>
+                                            <Tag style={{ marginInlineEnd: 0, minWidth: 72 }}>
+                                              {SIGNAL_KIND[s.kind] || s.kind}
+                                            </Tag>
+                                            <Typography.Text>{s.summary}</Typography.Text>
+                                          </Space>
+                                        </List.Item>
+                                      )}
+                                    />
+                                  ),
+                                },
+                              ]
+                            : []),
+                          ...(basis.qa_turns.length > 0
+                            ? [
+                                {
+                                  key: 'qa',
+                                  label: `评论区问答记录（${basis.qa_turns.length} 轮）`,
+                                  children: (
+                                    <List
+                                      size="small"
+                                      dataSource={basis.qa_turns}
+                                      renderItem={(turn, i) => (
+                                        <List.Item key={i} style={{ display: 'block' }}>
+                                          <Typography.Text strong>问：{turn.question}</Typography.Text>
+                                          <Typography.Paragraph
+                                            type="secondary"
+                                            className="meta-sm"
+                                            style={{ whiteSpace: 'pre-wrap', marginTop: 4, marginBottom: 0 }}
+                                          >
+                                            答：{turn.answer}
+                                          </Typography.Paragraph>
+                                        </List.Item>
+                                      )}
+                                    />
+                                  ),
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
+                    ) : (
+                      <EmptyHint description="该 PR 暂无审查意见记录" />
+                    )}
+                  </>
+                ) : (
+                  <EmptyHint
+                    description={
+                      basisLoading
+                        ? '正在加载决策依据…'
+                        : '暂无决策依据（选择 PR 后自动加载审查意见与人工处置）'
+                    }
+                  />
+                )}
+              </Panel>
 
               <Panel
                 title="合入准入检查明细"

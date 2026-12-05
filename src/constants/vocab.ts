@@ -128,6 +128,24 @@ export function pct(v?: number | null): string {
   return `${(ratio * 100).toFixed(1)}%`
 }
 
+/**
+ * 水位百分比（0-100 整数，喂 antd Progress）。
+ * used/budget 任一无效或 budget<=0 → 0；超限封顶 100。
+ * 预算水位、目录占用水位共用（Quality/System 原各写一份）。
+ */
+export function fillPct(used?: number | null, total?: number | null, capacity?: number): number {
+  const cap = total ?? capacity ?? 0
+  if (!cap || cap <= 0) return 0
+  return Math.min(100, Math.round(((used ?? 0) / cap) * 100))
+}
+
+/** 时长（ms → `1.2s` / `340ms`；空/负值为空串）。 */
+export function fmtDuration(ms?: number | null): string {
+  if (ms === undefined || ms === null || ms < 0) return ''
+  if (ms < 1000) return `${ms}ms`
+  return `${(ms / 1000).toFixed(1)}s`
+}
+
 /** 统一时间格式（YYYY-MM-DD HH:mm；兼容 unix 秒与 ISO 字符串）。 */
 export function fmtTime(v?: string | number): string {
   if (v === undefined || v === null || v === '') return '—'

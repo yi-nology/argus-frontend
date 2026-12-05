@@ -20,6 +20,7 @@ import {
   TeamOutlined,
   AuditOutlined,
   BulbOutlined,
+  DesktopOutlined,
 } from '@ant-design/icons'
 import { Link, Outlet, useLocation, useNavigate } from '@umijs/max'
 import { useAuth } from '../auth/AuthContext'
@@ -69,25 +70,24 @@ const NAV: NavItem[] = [
   { key: '/assistant', icon: <QuestionCircleOutlined />, label: '审查问答', group: 'review' },
   { key: '/agents', icon: <AppstoreOutlined />, label: '插件能力', group: 'review' },
   { key: '/findings', icon: <BugOutlined />, label: '意见治理', group: 'govern' },
+  // 治理三页对全部登录角色可见（决策依据可读）；写操作仍由服务端 decide_review 二次判定。
+  // 此前 perm:decide_review 把 admin 整页藏掉——admin 看不到合并决策材料，易用性硬伤。
   {
     key: '/approvals',
     icon: <SafetyCertificateOutlined />,
     label: '修复审批',
-    perm: 'decide_review',
     group: 'govern',
   },
   {
     key: '/merges',
     icon: <MergeCellsOutlined />,
     label: '合并资格门',
-    perm: 'decide_review',
     group: 'govern',
   },
   {
     key: '/fix-push',
     icon: <SendOutlined />,
     label: '受控推送',
-    perm: 'decide_review',
     group: 'govern',
   },
   { key: '/settings/repos', icon: <ControlOutlined />, label: '仓库设置', group: 'admin' },
@@ -120,6 +120,7 @@ const NAV: NavItem[] = [
     group: 'admin',
   },
   { key: '/me', icon: <IdcardOutlined />, label: '我的权限', group: 'admin' },
+  { key: '/system', icon: <DesktopOutlined />, label: '系统信息', group: 'admin' },
 ]
 
 const GROUP_LABELS: Record<NavItem['group'], string> = {

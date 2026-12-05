@@ -28,14 +28,8 @@ import {
 import { EmptyHint, MetaLine, Panel, StatCard, VerdictBadge } from '../components/Widgets'
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
-import { fmtNum, VERDICT_LABELS } from '../constants/vocab'
+import { fmtNum, fillPct, VERDICT_LABELS } from '../constants/vocab'
 import { t } from '../theme/tokens'
-
-/** 预算水位（0-100 整数，喂 antd Progress；字符串百分比文案用 vocab.pct）。 */
-function budgetPct(used?: number | null, budget?: number | null): number {
-  if (!budget || budget <= 0) return 0
-  return Math.min(100, Math.round(((used ?? 0) / budget) * 100))
-}
 
 /**
  * 质量运营：近 30 天审查态势 + 本月 token 三账本（完成口径 / 逐调用实销 /
@@ -76,7 +70,7 @@ export default function Quality() {
   const usageRows: RepoTokenUsage[] = usage?.repos ?? []
   const monthBudget = usage?.budget ?? 0
   const realBudget = usage?.real_budget ?? 0
-  const realPct = budgetPct(usage?.real_total, realBudget)
+  const realPct = fillPct(usage?.real_total, realBudget)
 
   return (
     <div className="page">
@@ -272,8 +266,8 @@ export default function Quality() {
                   monthBudget > 0 ? (
                     <Progress
                       size="small"
-                      percent={budgetPct(r.tokens, monthBudget)}
-                      status={budgetPct(r.tokens, monthBudget) >= 100 ? 'exception' : 'normal'}
+                      percent={fillPct(r.tokens, monthBudget)}
+                      status={fillPct(r.tokens, monthBudget) >= 100 ? 'exception' : 'normal'}
                     />
                   ) : (
                     <Typography.Text type="secondary">未设上限</Typography.Text>

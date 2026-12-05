@@ -258,7 +258,7 @@ export interface SystemInfo {
   deps?: { db?: string; llm?: string }
 }
 
-/** GET /merges/decision-basis：评论/回复/意见处置聚合（人类辅助合并决策）。 */
+/** GET /console/merge-decision-basis：评论/回复/意见处置聚合（人类辅助合并决策）。 */
 export interface MergeDecisionBasis {
   platform: string
   owner: string
@@ -858,7 +858,7 @@ export const api = {
     request<{ eligibility: MergeEligibility }>('/merges/eligibility', { query: query }),
   /** 合并人工决策依据（意见 + 人工处置 + 问答聚合；read 档）。 */
   mergeDecisionBasis: (query: { platform: string; owner: string; repo: string; number: string }) =>
-    request<MergeDecisionBasis>('/merges/decision-basis', { query }),
+    request<MergeDecisionBasis>('/console/merge-decision-basis', { query }),
   /** 系统信息：版本 / 占用 / 依赖（Bearer）。 */
   systemInfo: () => request<SystemInfo>('/system/info'),
   mergePreview: (payload: { platform: string; owner: string; repo: string; number: string }) =>

@@ -13,6 +13,7 @@ import {
   RightOutlined,
   ToolOutlined,
 } from '@ant-design/icons'
+import { fmtDuration } from '../../constants/vocab'
 import { t } from '../../theme/tokens'
 import type { ToolTraceItem } from './types'
 
@@ -29,12 +30,6 @@ const TOOL_LABELS: Record<string, string> = {
 
 function toolLabel(name: string): string {
   return TOOL_LABELS[name] || `调用工具 ${name}`
-}
-
-function fmtDuration(ms?: number): string {
-  if (ms === undefined || ms === null || ms < 0) return ''
-  if (ms < 1000) return `${ms}ms`
-  return `${(ms / 1000).toFixed(1)}s`
 }
 
 export default function TraceBlock({
@@ -62,7 +57,7 @@ export default function TraceBlock({
   const totalMs = list.reduce((acc, item) => acc + (item.durationMs ?? 0), 0)
   const failedCount = list.filter((x) => !!x.error).length
 
-  let summaryText = ''
+  let summaryText: string
   if (streaming) {
     summaryText =
       list.length > 0

@@ -27,7 +27,8 @@ describe('PermissionBanners copy', () => {
     expect(text).toContain('无裁定权限')
     expect(text).not.toContain('裁定裁定')
     expect(text).not.toContain('read 档')
-    expect(text).toContain('只读账号')
+    // v9.11.0：无裁定角色仍可读决策依据（人类辅助合并决策）。
+    expect(text).toContain('决策依据')
     await act(async () => root.unmount())
     el.remove()
   })

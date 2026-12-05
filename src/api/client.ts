@@ -222,6 +222,85 @@ export interface MergeEligibility {
   checks: GateCheck[]
 }
 
+/** GET /system/info：前后端版本口径 + 运行时占用 + 依赖健康（v9.11.0）。 */
+export interface SystemInfo {
+  version: string
+  build_commit?: string
+  build_branch?: string
+  build_time?: string
+  start_time?: string
+  uptime?: string
+  frontend?: { note?: string }
+  usage?: {
+    work_root?: string
+    work_bytes?: number
+    work_files?: number
+    work_human?: string
+    work_note?: string
+    data_root?: string
+    data_bytes?: number
+    data_files?: number
+    data_human?: string
+    data_note?: string
+    heap_in_use?: number
+    heap_human?: string
+    sys_memory?: number
+    sys_human?: string
+    gc_num?: number
+    goroutines?: number
+  }
+  runtime?: {
+    go_version?: string
+    os?: string
+    arch?: string
+    num_cpu?: number
+  }
+  deps?: { db?: string; llm?: string }
+}
+
+/** GET /merges/decision-basis：评论/回复/意见处置聚合（人类辅助合并决策）。 */
+export interface MergeDecisionBasis {
+  platform: string
+  owner: string
+  repo: string
+  number: string
+  review_task_id?: string
+  review_verdict?: string
+  counts: {
+    total: number
+    open: number
+    suppressed: number
+    ignored: number
+    addressed: number
+    stale: number
+    blocking_open: number
+    non_blocking_open: number
+  }
+  findings: {
+    fingerprint: string
+    file: string
+    line: number
+    severity: string
+    comment: string
+    status: string
+    staleness: string
+    resolution: string
+    plugin: string
+    times_seen: number
+    human_disposition: string
+    first_seen_at: number
+    last_seen_at: number
+  }[]
+  human_signals: {
+    kind: string
+    fingerprint?: string
+    summary: string
+    at?: number
+  }[]
+  qa_turns: { question: string; answer: string; at: number }[]
+  advice: string
+}
+
 export interface FixTicket {
   id: string
   platform: string
@@ -777,6 +856,11 @@ export const api = {
 
   mergeEligibility: (query: { platform: string; owner: string; repo: string; number: string }) =>
     request<{ eligibility: MergeEligibility }>('/merges/eligibility', { query: query }),
+  /** 合并人工决策依据（意见 + 人工处置 + 问答聚合；read 档）。 */
+  mergeDecisionBasis: (query: { platform: string; owner: string; repo: string; number: string }) =>
+    request<MergeDecisionBasis>('/merges/decision-basis', { query }),
+  /** 系统信息：版本 / 占用 / 依赖（Bearer）。 */
+  systemInfo: () => request<SystemInfo>('/system/info'),
   mergePreview: (payload: { platform: string; owner: string; repo: string; number: string }) =>
     request<{
       op_id: string

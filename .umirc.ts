@@ -26,7 +26,7 @@ export default defineConfig({
   define: {
     __ARGUS_API_BASE__: process.env.VITE_API_BASE || '/api',
     // 前端版本自报（系统信息页 / VersionGuard）：与 package.json version 同源。
-    __ARGUS_FE_VERSION__: process.env.APP_VERSION || pkg.version || '9.10.0',
+    __ARGUS_FE_VERSION__: process.env.APP_VERSION || pkg.version || '10.0.0',
   },
   // 开发代理：/api/<path> → argus-service/<path>（剥前缀，与 nginx 生产语义一致）。
   // changeOrigin 必须为 false：webpack-dev-server 的代理在 true 时会把 Origin 头

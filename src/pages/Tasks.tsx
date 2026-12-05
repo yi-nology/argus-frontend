@@ -1,6 +1,6 @@
 /**
  * Tasks —— 审查任务工作台（v9.6.0 精修）：
- * - 原常驻顶部的「发起审查」大表单收口到右侧 Drawer（点击页头主按钮或侧栏「+ 新建审查」
+ * - 原常驻顶部的「发起审查」表单收口到右侧 Drawer（点击页头主按钮或侧栏「+ 发起审查」
  *   直达打开；URL 带 `?new=1` 或 PR 坐标时自动打开并回填），任务列表直接占据首屏黄金区域；
  * - 修复按仓库筛选时的多级子组解析（统一走 parseRepoKey）。
  */
@@ -40,6 +40,12 @@ import { t } from '../theme/tokens'
 const EMPTY_COORDS: Coords = { platform: '', owner: '', repo: '' }
 const KIND_CODE_REVIEW = 1
 
+/** 表单 kind 存 IDL 数值，展示走词表名称（与任务列表列一致）。 */
+function kindNameOf(value: number | string, kinds?: { value: number; name: string }[]): string {
+  if (typeof value === 'string') return value
+  return kinds?.find((k) => k.value === value)?.name || String(value)
+}
+
 export default function Tasks() {
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -59,6 +65,8 @@ export default function Tasks() {
   const [kw, setKw] = useState(q)
   const [form] = Form.useForm()
   const [coords, setCoords] = useState<Coords>(EMPTY_COORDS)
+  const watchNumber = Form.useWatch('number', form)
+  const watchKind = Form.useWatch('kind', form)
 
   const updateFilter = (patch: Record<string, string | number | undefined>) => {
     const next = new URLSearchParams(params)
@@ -70,7 +78,7 @@ export default function Tasks() {
     setParams(next, { replace: true })
   }
 
-  // 响应侧栏「+ 新建审查」（/tasks?new=1）或其他页面带 PR 坐标跳来「前往发起审查」。
+  // 响应侧栏「+ 发起审查」（/tasks?new=1）或其他页面带 PR 坐标跳来「前往发起审查」。
   const paramStr = params.toString()
   useEffect(() => {
     if (!paramStr) return
@@ -207,7 +215,7 @@ export default function Tasks() {
             刷新
           </Button>
           {canCreate && (
-            <Button icon={<PlusOutlined />} onClick={() => setDrawerOpen(true)}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawerOpen(true)}>
               发起审查
             </Button>
           )}
@@ -343,50 +351,106 @@ export default function Tasks() {
       </Panel>
 
       <Drawer
-        title="发起代码审查"
         placement="right"
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         size={560}
-        extra={
-          <Button
-            type="primary"
-            loading={creating}
-            icon={<PlayCircleOutlined />}
-            onClick={() => form.submit()}
-          >
-            创建任务
-          </Button>
+        title={
+          <div style={{ lineHeight: 1.3 }}>
+            <div style={{ fontSize: t.font.lg, fontWeight: t.weight.semibold }}>发起审查</div>
+            <div className="meta-sm" style={{ marginTop: 2 }}>
+              对指定 PR / MR 启动 R1–R5 多专家审查，结果回帖并进入任务列表
+            </div>
+          </div>
         }
       >
-        <Space orientation="vertical" size={t.space.lg} style={{ width: '100%' }}>
-          <div>
-            <div className="meta-sm" style={{ marginBottom: t.space.xs }}>
-              快速载入（从最近任务一键回填坐标与类型）
+        <div className="quick-fill">
+          <span className="qf-label">快速回填</span>
+          <RecentTaskPicker
+            onPick={pickTask}
+            placeholder="从最近任务载入坐标"
+            style={{ flex: 1, minWidth: 0 }}
+          />
+        </div>
+
+        <Form form={form} layout="vertical" onFinish={onCreate} style={{ marginTop: t.space.xl }}>
+          <div className="form-step">
+            <div className="step-no">1</div>
+            <div className="step-body">
+              <div className="step-title">目标仓库</div>
+              <div className="step-desc">选择平台与仓库；也可从上方最近任务一键带入。</div>
+              <Form.Item style={{ marginBottom: 0 }}>
+                <RepoPicker value={activeCoords} onChange={setCoords} />
+              </Form.Item>
             </div>
-            <RecentTaskPicker
-              onPick={pickTask}
-              placeholder="选择最近任务自动填充"
-              style={{ width: '100%' }}
-            />
           </div>
 
-          <Form form={form} layout="vertical" onFinish={onCreate}>
-            <Form.Item label="目标仓库">
-              <RepoPicker value={activeCoords} onChange={setCoords} />
-            </Form.Item>
-            <Form.Item
-              name="number"
-              label="PR / MR 号"
-              rules={[{ required: true, message: '请选择或填写 PR 号' }]}
+          <div className="form-step">
+            <div className="step-no">2</div>
+            <div className="step-body">
+              <div className="step-title">变更对象</div>
+              <div className="step-desc">选择在开 PR，或直接填写编号——草稿 PR 不会受理。</div>
+              <Form.Item
+                name="number"
+                style={{ marginBottom: 0 }}
+                rules={[{ required: true, message: '请选择或填写 PR 号' }]}
+              >
+                <PRPicker coords={activeCoords} style={{ width: '100%' }} />
+              </Form.Item>
+            </div>
+          </div>
+
+          <div className="form-step">
+            <div className="step-no">3</div>
+            <div className="step-body">
+              <div className="step-title">审查强度</div>
+              <div className="step-desc">默认代码审查；可按需切换需求复核等类型。</div>
+              <Form.Item name="kind" initialValue={KIND_CODE_REVIEW} style={{ marginBottom: 0 }}>
+                <Select placeholder="任务类型" options={kindOptions} loading={!opts} />
+              </Form.Item>
+            </div>
+          </div>
+        </Form>
+
+        {(() => {
+          const n = typeof watchNumber === 'number' ? watchNumber : undefined
+          const ready = !!(activeCoords.platform && activeCoords.owner && activeCoords.repo && n)
+          return (
+            <div className={`launch-preview${ready ? ' ready' : ''}`}>
+              <div className="lp-label">{ready ? '即将发起' : '待填写'}</div>
+              <div className="lp-main">
+                {ready ? (
+                  <>
+                    对{' '}
+                    <span className="mono">
+                      {activeCoords.platform}/{activeCoords.owner}/{activeCoords.repo}#{n}
+                    </span>{' '}
+                    发起
+                    {kindLabel(kindNameOf((watchKind as number) || KIND_CODE_REVIEW, opts?.kinds))}{' '}
+                    · 创建后可在任务列表跟踪进度
+                  </>
+                ) : (
+                  '完成仓库与 PR 号后，这里会显示将要创建的审查任务'
+                )}
+              </div>
+            </div>
+          )
+        })()}
+
+        <div className="drawer-foot">
+          <div className="foot-hint">写操作受权限门禁；创建失败会给出明确原因。</div>
+          <Space>
+            <Button onClick={() => setDrawerOpen(false)}>取消</Button>
+            <Button
+              type="primary"
+              loading={creating}
+              icon={<PlayCircleOutlined />}
+              onClick={() => form.submit()}
             >
-              <PRPicker coords={activeCoords} style={{ width: '100%' }} />
-            </Form.Item>
-            <Form.Item name="kind" label="任务类型" initialValue={KIND_CODE_REVIEW}>
-              <Select placeholder="任务类型" options={kindOptions} loading={!opts} />
-            </Form.Item>
-          </Form>
-        </Space>
+              发起审查
+            </Button>
+          </Space>
+        </div>
       </Drawer>
     </div>
   )

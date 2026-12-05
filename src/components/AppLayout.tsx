@@ -237,17 +237,22 @@ export default function AppLayout() {
 
   const newTaskBtn = canCreateReview ? (
     <div style={{ padding: t.space.lg }}>
-      <Button
-        block
-        type="primary"
-        icon={<PlusOutlined />}
+      <button
+        type="button"
+        className="cta-card"
         onClick={() => {
           nav('/tasks?new=1')
           setDrawerOpen(false)
         }}
       >
-        新建审查
-      </Button>
+        <span className="cta-icon" aria-hidden>
+          <PlusOutlined />
+        </span>
+        <span>
+          <div className="cta-title">发起审查</div>
+          <div className="cta-desc">对 PR / MR 启动多专家 AI 审查</div>
+        </span>
+      </button>
     </div>
   ) : null
 

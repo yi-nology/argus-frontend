@@ -53,7 +53,7 @@ export default function Dashboard() {
           </Button>
           {(!user?.permissions || user.permissions.request_review) && (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => nav('/tasks?new=1')}>
-              新建审查
+              发起审查
             </Button>
           )}
         </Space>

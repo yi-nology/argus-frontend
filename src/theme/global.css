@@ -1274,3 +1274,167 @@ body {
   background: var(--color-surface-subtle) !important;
   color: var(--color-text) !important;
 }
+
+/* ── 发起审查 · CTA 与向导式表单（v10.1.0 设计迭代） ── */
+
+/* 侧栏主 CTA：图标锚点 + 标题 + 一行说明，比纯色块按钮更有召唤感 */
+.cta-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md, 12px);
+  width: 100%;
+  padding: 14px 14px 14px 12px;
+  border: 1px solid var(--color-border-muted);
+  border-radius: var(--radius-lg, 8px);
+  background: linear-gradient(135deg, var(--color-accent-subtle) 0%, var(--color-surface) 72%);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--motion-base, 180ms) ease,
+    box-shadow var(--motion-base, 180ms) ease,
+    transform var(--motion-fast, 120ms) ease;
+}
+.cta-card:hover {
+  border-color: var(--color-accent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--color-accent) 16%, transparent);
+  transform: translateY(-1px);
+}
+.cta-card:active {
+  transform: translateY(0);
+}
+.cta-card .cta-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-accent);
+  color: var(--color-surface);
+  font-size: 15px;
+}
+.cta-card .cta-title {
+  font-size: var(--font-md, 14px);
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.35;
+}
+.cta-card .cta-desc {
+  margin-top: 2px;
+  font-size: var(--font-xs, 12px);
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+
+/* 向导式表单：序号 + 分区标题 + 可选说明 */
+.form-step {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.form-step + .form-step {
+  margin-top: var(--space-xl, 20px);
+  padding-top: var(--space-xl, 20px);
+  border-top: 1px dashed var(--color-border-muted);
+}
+.form-step .step-no {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.form-step .step-body {
+  flex: 1;
+  min-width: 0;
+}
+.form-step .step-title {
+  font-size: var(--font-sm, 13px);
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.35;
+}
+.form-step .step-desc {
+  margin: 2px 0 10px;
+  font-size: var(--font-xs, 12px);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+/* 快速回填条：次级工具，不抢主路径视觉 */
+.quick-fill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-muted);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--color-surface-subtle);
+}
+.quick-fill .qf-label {
+  flex: 0 0 auto;
+  font-size: var(--font-xs, 12px);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* 发起预览：确认条，把「将要发生什么」说清楚 */
+.launch-preview {
+  margin-top: var(--space-xl, 20px);
+  padding: 12px 14px;
+  border-radius: var(--radius-lg, 8px);
+  border: 1px solid var(--color-border-muted);
+  background: var(--color-surface-subtle);
+}
+.launch-preview.ready {
+  border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-border-muted));
+  background: var(--color-accent-subtle);
+}
+.launch-preview .lp-label {
+  font-size: var(--font-xs, 12px);
+  color: var(--color-text-muted);
+}
+.launch-preview .lp-main {
+  margin-top: 4px;
+  font-size: var(--font-sm, 13px);
+  font-weight: 550;
+  color: var(--color-text);
+  line-height: 1.5;
+}
+.launch-preview .lp-main .mono {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+/* 抽屉底部操作条：主按钮 + 一行提示，比堆在 title extra 更有秩序 */
+.drawer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: var(--space-xxl, 24px);
+  padding-top: var(--space-lg, 16px);
+  border-top: 1px solid var(--color-border-muted);
+}
+.drawer-foot .foot-hint {
+  font-size: var(--font-xs, 12px);
+  color: var(--color-text-subtle);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-card {
+    transition: none;
+  }
+  .cta-card:hover {
+    transform: none;
+  }
+}

@@ -120,10 +120,7 @@ export default function Merges() {
     },
   )
 
-  const {
-    loading: basisLoading,
-    run: runBasis,
-  } = useApi(
+  const { loading: basisLoading, run: runBasis } = useApi(
     (target: PRTarget) =>
       api.mergeDecisionBasis({
         platform: target.platform,
@@ -374,11 +371,7 @@ export default function Merges() {
                       type={basis.counts.blocking_open > 0 ? 'warning' : 'info'}
                       showIcon
                       style={{ marginBottom: t.space.md }}
-                      title={
-                        basis.counts.blocking_open > 0
-                          ? '存在未处理高危意见'
-                          : '人工处置摘要'
-                      }
+                      title={basis.counts.blocking_open > 0 ? '存在未处理高危意见' : '人工处置摘要'}
                       description={basis.advice}
                     />
 
@@ -400,11 +393,7 @@ export default function Merges() {
                         />
                       </Col>
                       <Col xs={8} md={4}>
-                        <StatCard
-                          label="已忽略"
-                          value={basis.counts.ignored}
-                          hint="人工明确忽略"
-                        />
+                        <StatCard label="已忽略" value={basis.counts.ignored} hint="人工明确忽略" />
                       </Col>
                       <Col xs={8} md={4}>
                         <StatCard
@@ -479,9 +468,7 @@ export default function Merges() {
                                           </div>
                                         </div>
                                         <div style={{ flex: '1 1 auto' }}>
-                                          <Typography.Paragraph
-                                            style={{ marginBottom: 4 }}
-                                          >
+                                          <Typography.Paragraph style={{ marginBottom: 4 }}>
                                             {f.comment || '（无正文）'}
                                           </Typography.Paragraph>
                                           <Typography.Text type="secondary" className="meta-sm">
@@ -533,11 +520,17 @@ export default function Merges() {
                                       dataSource={basis.qa_turns}
                                       renderItem={(turn, i) => (
                                         <List.Item key={i} style={{ display: 'block' }}>
-                                          <Typography.Text strong>问：{turn.question}</Typography.Text>
+                                          <Typography.Text strong>
+                                            问：{turn.question}
+                                          </Typography.Text>
                                           <Typography.Paragraph
                                             type="secondary"
                                             className="meta-sm"
-                                            style={{ whiteSpace: 'pre-wrap', marginTop: 4, marginBottom: 0 }}
+                                            style={{
+                                              whiteSpace: 'pre-wrap',
+                                              marginTop: 4,
+                                              marginBottom: 0,
+                                            }}
                                           >
                                             答：{turn.answer}
                                           </Typography.Paragraph>

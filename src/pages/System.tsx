@@ -107,9 +107,7 @@ export default function System() {
       <div className="page-head">
         <div>
           <h2 className="page-title">系统信息</h2>
-          <MetaLine>
-            前后端版本、占用空间与依赖健康。排障或提工单时，可一键复制诊断摘要。
-          </MetaLine>
+          <MetaLine>前后端版本、占用空间与依赖健康。排障或提工单时，可一键复制诊断摘要。</MetaLine>
         </div>
         <Space>
           <Button icon={<ReloadOutlined />} onClick={() => void refresh()}>

@@ -1289,6 +1289,9 @@ body {
   background: linear-gradient(135deg, var(--color-accent-subtle) 0%, var(--color-surface) 72%);
   cursor: pointer;
   text-align: left;
+  /* button 元素暗色下会回退 buttontext=黑，必须钉主题文本色 */
+  color: var(--color-text);
+  font-family: inherit;
   transition:
     border-color 0.18s ease,
     box-shadow 0.18s ease,

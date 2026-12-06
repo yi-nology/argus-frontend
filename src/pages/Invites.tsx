@@ -15,6 +15,7 @@ import {
   Typography,
 } from 'antd'
 import {
+  ReloadOutlined,
   CopyOutlined,
   KeyOutlined,
   LinkOutlined,
@@ -235,12 +236,25 @@ export default function Invites() {
 
   return (
     <div className="page">
-      <Typography.Title level={3} className="page-title">
-        成员与邀请
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        管理租户成员的账号启停、角色变更、密码重置、会话强踢与一次性入驻邀请。指定预定用户名后，受邀者必须使用该用户名完成注册。
-      </Typography.Paragraph>
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            成员与邀请
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            管理租户成员的账号启停、角色变更、密码重置、会话强踢与一次性入驻邀请。指定预定用户名后，受邀者必须使用该用户名完成注册。
+          </Typography.Paragraph>
+        </div>
+        {allowed && (
+          <Button
+            icon={<ReloadOutlined />}
+            loading={membersLoading}
+            onClick={() => void loadMembers()}
+          >
+            刷新成员
+          </Button>
+        )}
+      </div>
 
       {!allowed ? (
         <Panel>

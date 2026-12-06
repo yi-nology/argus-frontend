@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { App, Button, Col, Form, Input, Row, Space, Tag, Typography } from 'antd'
 import {
+  ReloadOutlined,
   CheckCircleFilled,
   LockOutlined,
   MinusCircleFilled,
@@ -99,12 +100,19 @@ export default function Me() {
 
   return (
     <div className="page">
-      <Typography.Title level={3} className="page-title">
-        个人权限与安全
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        以下权限由服务端根据角色与所属租户实时投影，所有写操作均以服务端最终鉴权为准。
-      </Typography.Paragraph>
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            个人权限与安全
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            以下权限由服务端根据角色与所属租户实时投影，所有写操作均以服务端最终鉴权为准。
+          </Typography.Paragraph>
+        </div>
+        <Button icon={<ReloadOutlined />} onClick={() => void refresh()}>
+          刷新
+        </Button>
+      </div>
 
       <Panel
         title={
@@ -114,7 +122,6 @@ export default function Me() {
             <Tag>{ROLE_TEXT[user?.role || ''] || user?.role || user?.scope || '—'}</Tag>
           </Space>
         }
-        extra={<Button onClick={() => void refresh()}>刷新</Button>}
       >
         <Row gutter={[16, 16]}>
           <Col xs={24} md={8}>

@@ -188,44 +188,51 @@ export default function TaskDetail() {
 
   return (
     <div className="page">
-      <Space style={{ marginBottom: t.space.md }}>
-        <Button icon={<ArrowLeftOutlined />} onClick={() => nav(-1)}>
-          返回任务列表
-        </Button>
-      </Space>
-      <Typography.Title level={3} className="page-title">
-        {pr}
-      </Typography.Title>
-      <Space wrap size={t.space.sm} className="page-sub mono" style={{ marginBottom: t.space.lg }}>
-        <span>任务 {(task.id || taskId || '').slice(0, 20)}</span>
-        <Button
-          size="small"
-          type="text"
-          icon={<CopyOutlined />}
-          onClick={() => {
-            void navigator.clipboard?.writeText(task.id || taskId || '')
-            message.success('已复制完整任务 ID')
-          }}
-        >
-          复制 ID
-        </Button>
-        <span>· {kindLabel(task.kind)}</span>
-        <span>· 提交 {(task.head_sha || '—').slice(0, 12)}</span>
-        {task.head_sha && (
+      <div className="page-head">
+        <div>
           <Button
-            size="small"
             type="text"
-            icon={<CopyOutlined />}
-            onClick={() => {
-              void navigator.clipboard?.writeText(task.head_sha || '')
-              message.success('已复制完整提交 SHA')
-            }}
+            icon={<ArrowLeftOutlined />}
+            onClick={() => nav('/tasks')}
+            style={{ marginInlineStart: -8, marginBottom: 4 }}
           >
-            复制 SHA
+            返回任务列表
           </Button>
-        )}
-        <span>· 创建于 {fmtTime(task.created_at)}</span>
-      </Space>
+          <Typography.Title level={3} className="page-title">
+            {pr}
+          </Typography.Title>
+          <Space wrap size={t.space.sm} className="page-sub mono" style={{ marginBottom: 0 }}>
+            <span>任务 {(task.id || taskId || '').slice(0, 20)}</span>
+            <Button
+              size="small"
+              type="text"
+              icon={<CopyOutlined />}
+              onClick={() => {
+                void navigator.clipboard?.writeText(task.id || taskId || '')
+                message.success('已复制完整任务 ID')
+              }}
+            >
+              复制 ID
+            </Button>
+            <span>· {kindLabel(task.kind)}</span>
+            <span>· 提交 {(task.head_sha || '—').slice(0, 12)}</span>
+            {task.head_sha && (
+              <Button
+                size="small"
+                type="text"
+                icon={<CopyOutlined />}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(task.head_sha || '')
+                  message.success('已复制完整提交 SHA')
+                }}
+              >
+                复制 SHA
+              </Button>
+            )}
+            <span>· 创建于 {fmtTime(task.created_at)}</span>
+          </Space>
+        </div>
+      </div>
 
       {stale && (
         <Alert

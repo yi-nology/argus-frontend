@@ -155,12 +155,41 @@ export default function AuditLog() {
 
   return (
     <div className="page">
-      <Typography.Title level={3} className="page-title">
-        审计日志
-      </Typography.Title>
-      <Typography.Paragraph className="page-sub">
-        记录租户内的身份登录、成员权限变更、平台凭据维护与受控变更操作，支持游标翻页检索与合规导出。
-      </Typography.Paragraph>
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            审计日志
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            记录租户内的身份登录、成员权限变更、平台凭据维护与受控变更操作，支持游标翻页检索与合规导出。
+          </Typography.Paragraph>
+        </div>
+        {allowed && (
+          <Space>
+            <Button
+              icon={<ReloadOutlined />}
+              loading={loading}
+              onClick={() => void loadPage(false)}
+            >
+              刷新
+            </Button>
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exporting === 'csv'}
+              onClick={() => void handleExport('csv')}
+            >
+              导出 CSV
+            </Button>
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exporting === 'json'}
+              onClick={() => void handleExport('json')}
+            >
+              导出 JSON
+            </Button>
+          </Space>
+        )}
+      </div>
 
       {!allowed ? (
         <Panel>
@@ -169,37 +198,7 @@ export default function AuditLog() {
           </Typography.Text>
         </Panel>
       ) : (
-        <Panel
-          title={`审计流水（已加载 ${entries.length} 条）`}
-          extra={
-            <Space wrap>
-              <Button
-                size="small"
-                icon={<ReloadOutlined />}
-                loading={loading}
-                onClick={() => void loadPage(false)}
-              >
-                刷新
-              </Button>
-              <Button
-                size="small"
-                icon={<DownloadOutlined />}
-                loading={exporting === 'csv'}
-                onClick={() => void handleExport('csv')}
-              >
-                导出 CSV
-              </Button>
-              <Button
-                size="small"
-                icon={<DownloadOutlined />}
-                loading={exporting === 'json'}
-                onClick={() => void handleExport('json')}
-              >
-                导出 JSON
-              </Button>
-            </Space>
-          }
-        >
+        <Panel title={`审计流水（已加载 ${entries.length} 条）`}>
           <Space wrap style={{ marginBottom: t.space.md }}>
             <Select
               style={{ width: 220 }}

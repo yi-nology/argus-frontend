@@ -438,7 +438,7 @@ export default function PlatformAccounts() {
           </Form.Item>
           <Form.Item
             name="is_default"
-            label="设为默认平台（新建审查表单缺省）"
+            label="设为默认平台（发起审查表单缺省）"
             valuePropName="checked"
           >
             <Switch />

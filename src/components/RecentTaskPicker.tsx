@@ -42,7 +42,16 @@ export default function RecentTaskPicker({
     }
   }, [])
 
-  if (tasks.length === 0) return null
+  // 无最近任务时不卸载：外层「快速回填」条会只剩标签，留空壳 Select 保持节奏
+  if (tasks.length === 0) {
+    return (
+      <Select
+        disabled
+        placeholder="暂无最近任务"
+        style={style ?? { width: '100%', maxWidth: DEFAULT_MAX_W }}
+      />
+    )
+  }
 
   return (
     <Select

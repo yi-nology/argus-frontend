@@ -215,7 +215,16 @@ export default function Tasks() {
             刷新
           </Button>
           {canCreate && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawerOpen(true)}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                // 手动打开＝全新发起：清掉上次坐标/PR，避免「怎么还是上回那个仓」
+                form.resetFields()
+                setCoords(EMPTY_COORDS)
+                setDrawerOpen(true)
+              }}
+            >
               发起审查
             </Button>
           )}
@@ -378,7 +387,7 @@ export default function Tasks() {
             <div className="step-no">1</div>
             <div className="step-body">
               <div className="step-title">目标仓库</div>
-              <div className="step-desc">选择平台与仓库；也可从上方最近任务一键带入。</div>
+              <div className="step-desc">选择平台与仓库；有最近任务时可从上方一键带入。</div>
               <Form.Item style={{ marginBottom: 0 }}>
                 <RepoPicker value={activeCoords} onChange={setCoords} />
               </Form.Item>
@@ -426,7 +435,9 @@ export default function Tasks() {
                       {activeCoords.platform}/{activeCoords.owner}/{activeCoords.repo}#{n}
                     </span>{' '}
                     发起
-                    {kindLabel(kindNameOf((watchKind as number) || KIND_CODE_REVIEW, opts?.kinds))}{' '}
+                    {kindLabel(
+                      kindNameOf((watchKind as number) || KIND_CODE_REVIEW, opts?.kinds),
+                    )}{' '}
                     · 创建后可在任务列表跟踪进度
                   </>
                 ) : (

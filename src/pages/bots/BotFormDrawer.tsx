@@ -238,14 +238,14 @@ export default function BotFormDrawer({
           <Form.Item name="timeout_seconds" label="单次超时（秒）">
             <InputNumber min={30} max={3600} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="sandbox" label="沙箱档位" extra="只能收窄部署默认">
+          <Form.Item name="sandbox" label="沙箱档位" extra="当前仅 readonly（写/网络未接线）">
             <Select options={SANDBOX_OPTIONS} />
           </Form.Item>
           <Form.Item name="max_review_n" label="best-of-N 采样">
             <InputNumber min={1} max={5} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="model" label="模型覆盖（可选）">
-            <Input placeholder="留空 = Harness 默认" maxLength={128} />
+          <Form.Item name="model" label="模型覆盖" extra="V12 未接线，留空；非空会被后端拒绝">
+            <Input placeholder="暂不支持" maxLength={128} disabled />
           </Form.Item>
         </div>
       </Form>

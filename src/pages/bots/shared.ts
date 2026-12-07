@@ -34,9 +34,10 @@ export const GATE_OPTIONS = [
 ]
 
 export const SANDBOX_OPTIONS = [
-  { value: 'readonly', label: 'readonly' },
-  { value: 'write', label: 'write' },
-  { value: 'network', label: 'network' },
+  { value: 'readonly', label: 'readonly（当前支持）' },
+  // 设计 §10.3：sandbox 只能收窄；写/网络权限尚未接线，后端 fail-closed 拒绝。
+  { value: 'write', label: 'write（未接线，后端拒绝）', disabled: true },
+  { value: 'network', label: 'network（未接线，后端拒绝）', disabled: true },
 ]
 
 export const EVENT_OPTIONS = [

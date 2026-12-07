@@ -131,10 +131,8 @@ export default function FixPush() {
         } else {
           message.warning(`未推送：${r.status} — ${r.message}`)
         }
-        void api
-          .fixPushPreview(q)
-          .then(setPrev)
-          .catch(() => setPrev(null))
+        // 走 runPreview（带世代守卫）：裸 fetch 在用户切 PR 后会把旧预览盖回去
+        void runPreview(q)
       },
       onError: (e) => message.error(errMsg(e, '确认失败')),
     },

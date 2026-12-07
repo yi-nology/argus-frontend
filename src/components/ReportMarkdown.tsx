@@ -82,6 +82,8 @@ function MermaidBlock({ source }: { source: string }) {
 function CodeBlock({ lang, source }: { lang: string; source: string }) {
   const codeRef = useRef<HTMLElement>(null)
   const [copied, setCopied] = useState(false)
+  const copyTimerRef = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(copyTimerRef.current), [])
   useEffect(() => {
     const el = codeRef.current
     if (!el || !lang) return
@@ -108,10 +110,13 @@ function CodeBlock({ lang, source }: { lang: string; source: string }) {
         className="md-copy"
         aria-label="复制代码"
         onClick={() => {
-          void navigator.clipboard?.writeText(source).then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
-          })
+          void navigator.clipboard
+            ?.writeText(source)
+            .then(() => {
+              setCopied(true)
+              copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500)
+            })
+            .catch(() => setCopied(false))
         }}
       >
         {copied ? '已复制' : '复制'}

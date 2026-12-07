@@ -1,7 +1,10 @@
-# argus-frontend 部署（镜像形态；v8.4.0 起 GHCR 出多架构镜像，hostPath 形态退役）。
+# argus-frontend 部署（镜像形态）。
+# ⚠️ 10.10.10.20（fuxi k3s）的权威清单在 argus-service/deploy/k8s20/40-frontend.yaml
+#   （ns=argus-rpi5，NodePort 30897）。本文件用于独立/其他集群部署。
+#   30898 被 fuxi DNAT 占用、30899 是 43 后端，均避让。
 # 镜像内含 dist/ + nginx.conf（SPA + /api 同源反代免 CORS）。
 # 部署：kubectl apply -f deploy/k8s-frontend.yaml （镜像 ghcr.io/yi-nology/argus-frontend:vX.Y.Z）
-# 访问：NodePort 30898（紧邻 argus 后端 30899；后端 API 同源 /api/* 反代）
+# 访问：NodePort 30897（后端 API 同源 /api/* 反代）
 
 apiVersion: apps/v1
 kind: Deployment
@@ -22,7 +25,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/yi-nology/argus-frontend:v9.6.0
+          image: ghcr.io/yi-nology/argus-frontend:v10.0.3
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
@@ -60,4 +63,4 @@ spec:
   ports:
     - port: 80
       targetPort: 80
-      nodePort: 30898   # 紧邻 argus 后端 30899（30880 被 ks-console 占）
+      nodePort: 30897   # 30898 被 fuxi DNAT 占用、30899 是 43 后端

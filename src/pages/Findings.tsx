@@ -77,6 +77,7 @@ export default function Findings() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([])
   const [batchBusy, setBatchBusy] = useState(false)
   const autoPickedRef = useRef(false)
+  const selectedRef = useRef(selected)
 
   const refreshDirectory = useCallback(() => {
     setDirLoading(true)
@@ -94,15 +95,15 @@ export default function Findings() {
         })
         if (!autoPickedRef.current && merged.length > 0) {
           autoPickedRef.current = true
-          setSelected((cur) => {
-            if (cur) return cur
-            const first = merged[0].coords
+          const first = merged[0].coords
+          // 副作用（路由参数）不进 setState updater——updater 必须纯
+          if (!selectedRef.current) {
+            setSelected(first)
             setParams(
               { platform: first.platform, owner: first.owner, repo: first.repo },
               { replace: true },
             )
-            return first
-          })
+          }
         }
       })
       .finally(() => setDirLoading(false))
@@ -116,6 +117,10 @@ export default function Findings() {
     () => mergeRepoDirectory({ active: activeRepos, registered: opts?.repos ?? [] }),
     [activeRepos, opts?.repos],
   )
+
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
 
   const paramRepo = useMemo(() => parseRepoFromParams(params), [params])
   useEffect(() => {
@@ -147,6 +152,8 @@ export default function Findings() {
   useEffect(() => {
     if (selected && selectedKey) {
       setSelectedRowKeys([])
+      // 换仓/换状态先清快照：否则 loading 期间仍展示上个仓的意见
+      resetQuery()
       void query(selected, status)
     } else {
       resetQuery()

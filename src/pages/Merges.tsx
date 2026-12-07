@@ -143,6 +143,10 @@ export default function Merges() {
       if (!target) return
       setForbidden(false)
       if (!preserveOp) setOp(null)
+      // 换 PR 先清旧值：useApi 是 last-good 快照，不清会把上个 PR 的
+      // 资格/决策依据挂到新 PR 头上展示
+      setElig(null)
+      setBasis(null)
       void runCheck(target)
       void runBasis(target)
     },

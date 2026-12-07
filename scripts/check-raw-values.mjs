@@ -55,6 +55,47 @@ for (const file of walk(SRC)) {
   })
 }
 
+// 调色板同步核对：global.css 的首屏回退块必须与 tokens.ts 逐值一致
+// （水合前首帧就靠它着色，漂移=闪色/缺变量）。
+{
+  const tok = readFileSync(join(ROOT, 'src/theme/tokens.ts'), 'utf8')
+  const css = readFileSync(join(ROOT, 'src/theme/global.css'), 'utf8')
+  const parsePalette = (name) => {
+    const m = tok.match(new RegExp('export const ' + name + ': Palette = \\{([\\s\\S]*?)\\n\\}'))
+    const out = {}
+    if (!m) return out
+    for (const line of m[1].split('\n')) {
+      const kv = line.match(/^\s*(\w+):\s*'([^']+)'/)
+      if (kv) out[kv[1]] = kv[2]
+    }
+    return out
+  }
+  const varName = (k) => '--color-' + k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
+  const cssVars = (isDark) => {
+    const region = isDark
+      ? css.slice(css.indexOf('@media (prefers-color-scheme: dark)'))
+      : css.slice(0, css.indexOf('@media (prefers-color-scheme: dark)'))
+    const out = {}
+    for (const line of region.split('\n')) {
+      const kv = line.match(/(--color-[\w-]+):\s*(#[0-9a-fA-F]{3,8});/)
+      if (kv) out[kv[1]] = kv[2]
+    }
+    return out
+  }
+  for (const [name, isDark] of [['paletteLight', false], ['paletteDark', true]]) {
+    const pal = parsePalette(name)
+    const vars = cssVars(isDark)
+    for (const [k, v] of Object.entries(pal)) {
+      const vn = varName(k)
+      if (vars[vn] === undefined) {
+        violations.push({ rel: 'src/theme/global.css', line: 0, rule: '调色板漂移', hint: '首屏回退块缺 ' + vn + '（tokens.ts ' + name + ' 有）', code: name + '.' + k + ' = ' + v })
+      } else if (vars[vn].toLowerCase() !== v.toLowerCase()) {
+        violations.push({ rel: 'src/theme/global.css', line: 0, rule: '调色板漂移', hint: vn + ' 与 tokens.ts 不一致，应为 ' + v, code: vn + ': ' + vars[vn] })
+      }
+    }
+  }
+}
+
 if (violations.length > 0) {
   console.error(`✗ 视觉 token 门禁未通过（${violations.length} 处）：\n`)
   for (const v of violations) {

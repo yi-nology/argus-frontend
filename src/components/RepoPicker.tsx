@@ -27,6 +27,7 @@ import { CloudDownloadOutlined, SearchOutlined } from '@ant-design/icons'
 import {
   api,
   defaultPlatform,
+  errMsg,
   selectablePlatforms,
   type ConsoleOptions,
   type PlatformRepoView,
@@ -52,10 +53,12 @@ let optionsCache: Promise<ConsoleOptions> | null = null
 
 export function loadConsoleOptions(refresh = false): Promise<ConsoleOptions> {
   if (!optionsCache || refresh) {
-    optionsCache = api.consoleOptions().catch((e) => {
-      optionsCache = null // 失败不缓存：下次挂载可重试
+    const p = api.consoleOptions().catch((e) => {
+      // 只清「自己这代」缓存：晚到的旧失败不得抹掉 refresh 后已成功的新缓存
+      if (optionsCache === p) optionsCache = null
       throw e
     })
+    optionsCache = p
   }
   return optionsCache.catch(() => ({
     platforms: [],
@@ -188,7 +191,7 @@ export default function RepoPicker({
       const res = await api.platformRepos(value.platform)
       setDiscoverRows(res.repos ?? [])
     } catch (e) {
-      message.error(`拉取失败：${e instanceof Error ? e.message : String(e)}`)
+      message.error(errMsg(e, '拉取失败'))
       setDiscoverOpen(false)
     } finally {
       setDiscoverLoading(false)
@@ -213,7 +216,7 @@ export default function RepoPicker({
       if (first)
         changeRef.current({ platform: value.platform, owner: first.owner, repo: first.repo })
     } catch (e) {
-      message.error(`登记失败：${e instanceof Error ? e.message : String(e)}`)
+      message.error(errMsg(e, '登记失败'))
     } finally {
       setRegistering(false)
     }

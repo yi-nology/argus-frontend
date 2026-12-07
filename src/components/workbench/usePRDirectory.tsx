@@ -30,6 +30,8 @@ export function usePRDirectory(opts?: { autoSelect?: boolean }) {
   const [selected, setSelected] = useState<PRTarget | null>(() => parsePRFromParams(params))
   const [siderOpen, setSiderOpen] = useState(false)
   const autoPickedRef = useRef(false)
+  const refreshGenRef = useRef(0)
+  const selectedRef = useRef(selected)
 
   const select = useCallback(
     (next: PRTarget) => {
@@ -48,6 +50,10 @@ export function usePRDirectory(opts?: { autoSelect?: boolean }) {
     [setParams],
   )
 
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
+
   const paramTarget = useMemo(() => parsePRFromParams(params), [params])
   useEffect(() => {
     if (paramTarget && !samePR(paramTarget, selected)) {
@@ -57,34 +63,36 @@ export function usePRDirectory(opts?: { autoSelect?: boolean }) {
   }, [paramTarget])
 
   const refresh = useCallback(() => {
+    const gen = ++refreshGenRef.current
     setLoading(true)
     api
       .listTasks({ limit: 60 })
       .then((rows) => {
+        if (gen !== refreshGenRef.current) return // 乱序回包丢弃（SSE 防抖+手动刷新可叠跑）
         const list = dedupeTasksByPR(rows)
         setItems(list)
-        if (autoSelect && !autoPickedRef.current && list.length > 0) {
+        if (autoSelect && !autoPickedRef.current && list.length > 0 && !selectedRef.current) {
           autoPickedRef.current = true
-          setSelected((cur) => {
-            if (cur) return cur
-            const first = list[0].target
-            setParams(
-              {
-                platform: first.platform,
-                owner: first.owner,
-                repo: first.repo,
-                number: String(first.number),
-              },
-              { replace: true },
-            )
-            return first
-          })
+          const first = list[0].target
+          // 副作用（路由参数）不进 setState updater——updater 必须纯，StrictMode 双调会双导航
+          setSelected(first)
+          setParams(
+            {
+              platform: first.platform,
+              owner: first.owner,
+              repo: first.repo,
+              number: String(first.number),
+            },
+            { replace: true },
+          )
         }
       })
       .catch(() => {
         /* 列表加载失败不阻断手动指定 PR */
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (gen === refreshGenRef.current) setLoading(false)
+      })
   }, [autoSelect, setParams])
 
   useEffect(() => {

@@ -134,7 +134,10 @@ export default function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickBottomRef = useRef(true)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copyTimerRef = useRef<number | undefined>(undefined)
   const [showSummary, setShowSummary] = useState(false)
+
+  useEffect(() => () => window.clearTimeout(copyTimerRef.current), [])
 
   const suggestions = useMemo(() => buildSuggestions(ctx), [ctx])
 
@@ -166,10 +169,14 @@ export default function ChatPanel({
   }
 
   const copyAnswer = (id: string, text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => {
-      setCopiedId(id)
-      setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600)
-    })
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => {
+        setCopiedId(id)
+        window.clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600)
+      })
+      .catch(() => setCopiedId(null))
   }
 
   return (

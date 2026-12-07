@@ -29,6 +29,7 @@ import {
 import {
   api,
   defaultPlatform,
+  errMsg,
   selectablePlatforms,
   type ConsoleOptions,
   type PlatformRepoView,
@@ -178,7 +179,7 @@ export default function RepoDirectoryPanel({
       const res = await api.platformRepos(plat)
       setDiscoverRows(res.repos ?? [])
     } catch (e) {
-      message.error(`拉取失败：${e instanceof Error ? e.message : String(e)}`)
+      message.error(errMsg(e, '拉取失败'))
       setDiscoverRows([])
     } finally {
       setDiscoverLoading(false)
@@ -209,7 +210,7 @@ export default function RepoDirectoryPanel({
         onSelect({ platform: discoverPlatform, owner: picked[0].owner, repo: picked[0].repo })
       }
     } catch (e) {
-      message.error(`登记失败：${e instanceof Error ? e.message : String(e)}`)
+      message.error(errMsg(e, '登记失败'))
     } finally {
       setRegistering(false)
     }

@@ -28,7 +28,12 @@ export default function BotBindingsDrawer({
   const [rows, setRows] = useState<ReviewBotBinding[]>([])
   const [loading, setLoading] = useState(false)
   const [binding, setBinding] = useState(false)
-  const [form] = Form.useForm<{ platform: string; owner: string; repo: string; priority?: number }>()
+  const [form] = Form.useForm<{
+    platform: string
+    owner: string
+    repo: string
+    priority?: number
+  }>()
 
   const load = async () => {
     if (!bot) return
@@ -83,8 +88,8 @@ export default function BotBindingsDrawer({
   return (
     <Drawer title={`仓库绑定 · ${bot?.name || ''}`} open={open} width={720} onClose={onClose}>
       <Typography.Paragraph type="secondary">
-        绑定后该仓库的审查只执行已发布的 Bot（无绑定则回退 .reviewagents.yaml）。同一仓库混绑
-        native 与 delegated、或绑定多个 delegated Bot 会 fail-closed。
+        绑定后该仓库的审查只执行已发布的 Bot（无绑定则回退 .reviewagents.yaml）。同一仓库混绑 native
+        与 delegated、或绑定多个 delegated Bot 会 fail-closed。
       </Typography.Paragraph>
       <Form form={form} layout="inline" style={{ marginBottom: 16, rowGap: 8 }}>
         <Form.Item name="platform" rules={[{ required: true, message: 'platform' }]}>
@@ -117,7 +122,12 @@ export default function BotBindingsDrawer({
           { title: 'Owner', dataIndex: 'owner' },
           { title: 'Repo', dataIndex: 'repo' },
           { title: '优先级', dataIndex: 'priority', width: 80 },
-          { title: '绑定时间', dataIndex: 'created_at', width: 170, render: (v?: number) => timeText(v) },
+          {
+            title: '绑定时间',
+            dataIndex: 'created_at',
+            width: 170,
+            render: (v?: number) => timeText(v),
+          },
           {
             title: '操作',
             width: 90,

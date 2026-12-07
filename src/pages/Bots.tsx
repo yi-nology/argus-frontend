@@ -70,7 +70,12 @@ export default function Bots() {
   const [dryBot, setDryBot] = useState<ReviewBot | null>(null)
   const [dryTask, setDryTask] = useState('')
   const [dryBusy, setDryBusy] = useState(false)
-  const [dryForm] = Form.useForm<{ platform: string; owner: string; repo: string; number: string }>()
+  const [dryForm] = Form.useForm<{
+    platform: string
+    owner: string
+    repo: string
+    number: string
+  }>()
 
   const { data, loading, errorText, refresh } = useApi(
     async () => {
@@ -263,7 +268,12 @@ export default function Bots() {
             导入
           </Button>
           <Button onClick={() => setTemplatesOpen(true)}>模板</Button>
-          <Button type="primary" icon={<PlusOutlined />} disabled={!canWrite} onClick={() => openCreate()}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            disabled={!canWrite}
+            onClick={() => openCreate()}
+          >
             新建 Bot
           </Button>
         </Space>
@@ -334,9 +344,14 @@ export default function Bots() {
                 width: 190,
                 render: (_, b) => (
                   <Space size={4} wrap>
-                    <Tag>{MODE_OPTIONS.find((x) => x.value === b.execution_mode)?.label.split(' ')[0] || b.execution_mode}</Tag>
+                    <Tag>
+                      {MODE_OPTIONS.find((x) => x.value === b.execution_mode)?.label.split(
+                        ' ',
+                      )[0] || b.execution_mode}
+                    </Tag>
                     <Tag color={b.gate_mode === 'blocking' ? 'red' : 'default'}>
-                      {GATE_OPTIONS.find((x) => x.value === b.gate_mode)?.label.split(' ')[0] || b.gate_mode}
+                      {GATE_OPTIONS.find((x) => x.value === b.gate_mode)?.label.split(' ')[0] ||
+                        b.gate_mode}
                     </Tag>
                   </Space>
                 ),
@@ -365,7 +380,12 @@ export default function Bots() {
                 width: 330,
                 render: (_, b) => (
                   <Space size={0} wrap>
-                    <Button size="small" type="link" disabled={!canWrite} onClick={() => openEdit(b)}>
+                    <Button
+                      size="small"
+                      type="link"
+                      disabled={!canWrite}
+                      onClick={() => openEdit(b)}
+                    >
                       编辑
                     </Button>
                     <Button
@@ -380,10 +400,20 @@ export default function Bots() {
                     <Button size="small" type="link" onClick={() => setVersionsBot(b)}>
                       版本
                     </Button>
-                    <Button size="small" type="link" disabled={!canWrite} onClick={() => setBindingsBot(b)}>
+                    <Button
+                      size="small"
+                      type="link"
+                      disabled={!canWrite}
+                      onClick={() => setBindingsBot(b)}
+                    >
                       绑定
                     </Button>
-                    <Button size="small" type="link" disabled={!canWrite} onClick={() => openDryRun(b)}>
+                    <Button
+                      size="small"
+                      type="link"
+                      disabled={!canWrite}
+                      onClick={() => openDryRun(b)}
+                    >
                       试跑
                     </Button>
                     <Dropdown
@@ -455,7 +485,12 @@ export default function Bots() {
           pagination={false}
           columns={[
             { title: '模板', dataIndex: 'name', width: 150 },
-            { title: '角色', dataIndex: 'role', width: 120, render: (v: string) => ROLE_LABEL[v] || v },
+            {
+              title: '角色',
+              dataIndex: 'role',
+              width: 120,
+              render: (v: string) => ROLE_LABEL[v] || v,
+            },
             {
               title: '默认门禁',
               dataIndex: 'gate_mode',

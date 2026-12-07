@@ -858,8 +858,7 @@ export const api = {
       body: cfg,
       query: { slug, name },
     }),
-  listBotTemplates: () =>
-    request<{ templates?: BotTemplate[] }>('/bot-templates'),
+  listBotTemplates: () => request<{ templates?: BotTemplate[] }>('/bot-templates'),
   listBotVersions: (id: string, query?: { limit?: number; offset?: number }) =>
     request<{ versions?: ReviewBotVersion[]; total?: number }>(
       `/bots/${encodeURIComponent(id)}/versions`,

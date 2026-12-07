@@ -56,8 +56,7 @@ export default function BotVersionsDrawer({
   return (
     <Drawer title={`版本历史 · ${bot?.name || ''}`} open={open} width={760} onClose={onClose}>
       <Typography.Paragraph type="secondary">
-        回滚 = 取目标版本快照重新发布为新版本（历史不丢）；发布后新任务立即使用新
-        current_version。
+        回滚 = 取目标版本快照重新发布为新版本（历史不丢）；发布后新任务立即使用新 current_version。
       </Typography.Paragraph>
       <Table<ReviewBotVersion>
         size="small"
@@ -75,7 +74,12 @@ export default function BotVersionsDrawer({
         columns={[
           { title: '版本', dataIndex: 'version', width: 80, render: (v: number) => `v${v}` },
           { title: '说明', dataIndex: 'note', render: (v?: string) => v || '—' },
-          { title: '发布人', dataIndex: 'created_by', width: 150, render: (v?: string) => v || '—' },
+          {
+            title: '发布人',
+            dataIndex: 'created_by',
+            width: 150,
+            render: (v?: string) => v || '—',
+          },
           {
             title: '发布时间',
             dataIndex: 'created_at',

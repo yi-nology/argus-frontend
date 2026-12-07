@@ -174,7 +174,10 @@ export default function ChatPanel({
       .then(() => {
         setCopiedId(id)
         window.clearTimeout(copyTimerRef.current)
-        copyTimerRef.current = window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600)
+        copyTimerRef.current = window.setTimeout(
+          () => setCopiedId((cur) => (cur === id ? null : cur)),
+          1600,
+        )
       })
       .catch(() => setCopiedId(null))
   }

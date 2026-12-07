@@ -276,7 +276,11 @@ export default function Tasks() {
         </Space>
 
         <Table<TaskRow>
-          rowKey={(r) => r.id || r.task_id || `${r.platform}/${r.owner}/${r.repo}#${r.number}@${r.created_at || r.updated_at || ''}`}
+          rowKey={(r) =>
+            r.id ||
+            r.task_id ||
+            `${r.platform}/${r.owner}/${r.repo}#${r.number}@${r.created_at || r.updated_at || ''}`
+          }
           loading={loading}
           dataSource={list}
           scroll={{ x: 880 }}

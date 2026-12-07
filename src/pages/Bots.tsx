@@ -321,9 +321,7 @@ export default function Bots() {
                 render: (_, b) => (
                   <span>
                     <Typography.Text strong>{b.name}</Typography.Text>
-                    <div className="mono meta-sm" style={{ opacity: 0.7 }}>
-                      {b.slug}
-                    </div>
+                    <div className="mono meta-sm">{b.slug}</div>
                   </span>
                 ),
               },

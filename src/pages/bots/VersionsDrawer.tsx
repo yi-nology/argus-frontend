@@ -66,7 +66,7 @@ export default function BotVersionsDrawer({
         pagination={false}
         expandable={{
           expandedRowRender: (v) => (
-            <pre style={{ margin: 0, maxHeight: 260, overflow: 'auto', fontSize: 12 }}>
+            <pre className="t-xs" style={{ margin: 0, maxHeight: 260, overflow: 'auto' }}>
               {v.config_json || '—'}
             </pre>
           ),

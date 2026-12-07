@@ -53,6 +53,7 @@ export default defineConfig({
         { path: 'fix-push', component: '@/pages/FixPush' },
         { path: 'assistant', component: '@/pages/Assistant' },
         { path: 'agents', component: '@/pages/Agents' },
+        { path: 'bots', component: '@/pages/Bots' },
         { path: 'settings/repos', component: '@/pages/RepoSettings' },
         { path: 'settings/platforms', component: '@/pages/PlatformAccounts' },
         { path: 'settings/tenants', component: '@/pages/TenantPlatforms' },

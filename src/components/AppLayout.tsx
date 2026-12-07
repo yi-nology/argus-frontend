@@ -15,6 +15,7 @@ import {
   PlusOutlined,
   BugOutlined,
   AppstoreOutlined,
+  RobotOutlined,
   MenuOutlined,
   CloudServerOutlined,
   TeamOutlined,
@@ -68,6 +69,7 @@ const NAV: NavItem[] = [
   { key: '/tasks', icon: <RocketOutlined />, label: '审查任务', group: 'review' },
   { key: '/assistant', icon: <QuestionCircleOutlined />, label: '审查问答', group: 'review' },
   { key: '/agents', icon: <AppstoreOutlined />, label: '插件能力', group: 'review' },
+  { key: '/bots', icon: <RobotOutlined />, label: '审查 Bots', group: 'review' },
   { key: '/findings', icon: <BugOutlined />, label: '意见治理', group: 'govern' },
   {
     key: '/approvals',

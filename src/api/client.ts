@@ -417,6 +417,65 @@ export interface AgentManifest {
   unavailableReason?: string
 }
 
+/** ReviewBot 配置 schema v1（POST/PUT /bots 的原始 JSON body）。 */
+export interface BotConfig {
+  schema_version: string
+  slug: string
+  name: string
+  description?: string
+  role: string
+  harness: string
+  execution_mode?: string
+  gate_mode?: string
+  instructions?: string
+  skill_refs?: string[]
+  triggers?: { paths?: string[]; labels?: string[]; events?: string[] }
+  execution?: { timeout_seconds?: number; sandbox?: string; max_review_n?: number }
+  model?: string
+}
+
+/** ReviewBot 服务端投影（状态/版本由服务端维护）。 */
+export interface ReviewBot extends BotConfig {
+  id: string
+  status: string
+  current_version: number
+  dirty: boolean
+  created_by?: string
+  updated_by?: string
+  created_at?: number
+  updated_at?: number
+}
+
+export interface ReviewBotVersion {
+  version: number
+  note?: string
+  config_json?: string
+  created_by?: string
+  created_at?: number
+}
+
+export interface ReviewBotBinding {
+  id: string
+  bot_id: string
+  platform: string
+  owner: string
+  repo: string
+  enabled: boolean
+  priority: number
+  created_at?: number
+}
+
+export interface BotTemplate {
+  key: string
+  name: string
+  description?: string
+  role: string
+  gate_mode: string
+  instructions?: string
+  skill_refs?: string[]
+  triggers?: { paths?: string[]; labels?: string[]; events?: string[] }
+}
+
 /** .reviewagents.yaml 生效视图（三参全传时返回）。 */
 export interface RepoConfigView {
   loaded: boolean
@@ -839,6 +898,81 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
+
+  // —— V12 ReviewBot Studio ——
+  listBots: (query?: {
+    status?: string
+    role?: string
+    harness?: string
+    q?: string
+    limit?: number
+    offset?: number
+  }) => request<{ bots?: ReviewBot[]; total?: number }>('/bots', { query }),
+  getBot: (id: string) =>
+    request<{ bot: ReviewBot }>(`/bots/${encodeURIComponent(id)}`).then((r) => r.bot),
+  createBot: (cfg: BotConfig) =>
+    request<{ bot: ReviewBot }>('/bots', { method: 'POST', body: cfg }),
+  updateBot: (id: string, cfg: BotConfig) =>
+    request<{ bot: ReviewBot }>(`/bots/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: cfg,
+    }),
+  deleteBot: (id: string) =>
+    request<{ deleted: boolean }>(`/bots/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  publishBot: (id: string, note?: string) =>
+    request<{ bot: ReviewBot; version: ReviewBotVersion }>(
+      `/bots/${encodeURIComponent(id)}/publish`,
+      { method: 'POST', query: { note } },
+    ),
+  rollbackBot: (id: string, version: number, note?: string) =>
+    request<{ bot: ReviewBot; version: ReviewBotVersion }>(
+      `/bots/${encodeURIComponent(id)}/rollback`,
+      { method: 'POST', query: { version, note } },
+    ),
+  cloneBot: (id: string, slug: string, name?: string) =>
+    request<{ bot: ReviewBot }>(`/bots/${encodeURIComponent(id)}/clone`, {
+      method: 'POST',
+      query: { slug, name },
+    }),
+  exportBot: (id: string) =>
+    request<{ config_json: string; current_version: number; exported_at?: number }>(
+      `/bots/${encodeURIComponent(id)}/export`,
+    ),
+  importBot: (cfg: BotConfig, slug?: string, name?: string) =>
+    request<{ bot: ReviewBot }>('/bots/import', {
+      method: 'POST',
+      body: cfg,
+      query: { slug, name },
+    }),
+  listBotTemplates: () => request<{ templates?: BotTemplate[] }>('/bot-templates'),
+  listBotVersions: (id: string, query?: { limit?: number; offset?: number }) =>
+    request<{ versions?: ReviewBotVersion[]; total?: number }>(
+      `/bots/${encodeURIComponent(id)}/versions`,
+      { query },
+    ),
+  bindBot: (
+    id: string,
+    payload: { platform: string; owner: string; repo: string; priority?: number },
+  ) =>
+    request<{ binding: ReviewBotBinding }>(`/bots/${encodeURIComponent(id)}/bind`, {
+      method: 'POST',
+      query: payload,
+    }),
+  unbindBot: (id: string, payload: { platform: string; owner: string; repo: string }) =>
+    request<{ deleted: boolean }>(`/bots/${encodeURIComponent(id)}/bind`, {
+      method: 'DELETE',
+      query: payload,
+    }),
+  listBotBindings: (id: string) =>
+    request<{ bindings?: ReviewBotBinding[] }>(`/bots/${encodeURIComponent(id)}/bindings`),
+  dryRunBot: (
+    id: string,
+    payload: { platform: string; owner: string; repo: string; number: string },
+  ) =>
+    request<{ task_id: string; status: string; dry_run: boolean }>(
+      `/bots/${encodeURIComponent(id)}/dry-run`,
+      { method: 'POST', query: payload },
+    ),
   /** 仓库分支清单 + 默认分支（v8.8.0）。 */
   repoBranches: (query: { platform: string; owner: string; repo: string }) =>
     request<RepoBranches>('/repos/branches', { query: query }),

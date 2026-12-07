@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { App, Button, Input, Select, Space, Table, Tag, Typography } from 'antd'
 import { DownloadOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { api, errMsg, type AuditEntry } from '../api/client'
@@ -88,6 +88,9 @@ export default function AuditLog() {
 
   const [action, setAction] = useState('')
   const [keyword, setKeyword] = useState('')
+  // 输入防抖：keyword 直接进 fetch 依赖会每键一发，且乱序回包会盖掉新筛选结果
+  const [keywordDebounced, setKeywordDebounced] = useState('')
+  const loadGenRef = useRef(0)
   const [range, setRange] = useState('7d')
   const [entries, setEntries] = useState<AuditEntry[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -97,31 +100,41 @@ export default function AuditLog() {
   const [exporting, setExporting] = useState<'csv' | 'json' | null>(null)
   const [errorText, setErrorText] = useState<string | null>(null)
 
+  useEffect(() => {
+    const t = setTimeout(() => setKeywordDebounced(keyword), 300)
+    return () => clearTimeout(t)
+  }, [keyword])
+
   const loadPage = useCallback(
     async (append: boolean, cursor?: number) => {
       if (!allowed) return
+      const gen = ++loadGenRef.current
       if (append) setLoadingMore(true)
       else setLoading(true)
       setErrorText(null)
       try {
         const res = await api.listAudits({
           action: action || undefined,
-          keyword: keyword.trim() || undefined,
+          keyword: keywordDebounced.trim() || undefined,
           since: rangeToSince(range),
           before_id: append ? cursor : undefined,
           limit: 50,
         })
+        if (gen !== loadGenRef.current) return // 乱序回包丢弃
         setEntries((prev) => (append ? [...prev, ...(res.entries ?? [])] : (res.entries ?? [])))
         setHasMore(Boolean(res.has_more))
         setNextBeforeId(res.next_before_id || 0)
       } catch (e) {
+        if (gen !== loadGenRef.current) return
         setErrorText(errMsg(e, '审计日志加载失败'))
       } finally {
-        setLoading(false)
-        setLoadingMore(false)
+        if (gen === loadGenRef.current) {
+          setLoading(false)
+          setLoadingMore(false)
+        }
       }
     },
-    [allowed, action, keyword, range],
+    [allowed, action, keywordDebounced, range],
   )
 
   useEffect(() => {

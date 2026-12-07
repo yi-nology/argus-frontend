@@ -38,7 +38,7 @@ function frontendSelfReport(): { packageVersion: string; bundle: string } {
   const packageVersion =
     typeof __ARGUS_FE_VERSION__ !== 'undefined' && __ARGUS_FE_VERSION__
       ? __ARGUS_FE_VERSION__
-      : '9.10.0'
+      : '10.0.0'
   const el = document.querySelector('script[src*="/umi."]')
   const src = el?.getAttribute('src') ?? ''
   const m = src.match(/\/umi\.([a-f0-9]+)\./)
@@ -90,8 +90,10 @@ export default function System() {
       `work=${info?.usage?.work_human ?? '?'} data=${info?.usage?.data_human ?? '?'}`,
       `deps db=${info?.deps?.db ?? '?'} llm=${info?.deps?.llm ?? '?'}`,
     ]
-    void navigator.clipboard?.writeText(lines.join('\n'))
-    message.success('诊断摘要已复制')
+    void navigator.clipboard
+      ?.writeText(lines.join('\n'))
+      .then(() => message.success('诊断摘要已复制'))
+      .catch(() => message.error('复制失败，请手动选择文本'))
   }, [fe, info, message])
 
   if (loading && !info) {

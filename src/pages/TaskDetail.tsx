@@ -208,8 +208,10 @@ export default function TaskDetail() {
               type="text"
               icon={<CopyOutlined />}
               onClick={() => {
-                void navigator.clipboard?.writeText(task.id || taskId || '')
-                message.success('已复制完整任务 ID')
+                void navigator.clipboard
+                  ?.writeText(task.id || taskId || '')
+                  .then(() => message.success('已复制完整任务 ID'))
+                  .catch(() => message.error('复制失败，请手动选择文本'))
               }}
             >
               复制 ID
@@ -222,8 +224,10 @@ export default function TaskDetail() {
                 type="text"
                 icon={<CopyOutlined />}
                 onClick={() => {
-                  void navigator.clipboard?.writeText(task.head_sha || '')
-                  message.success('已复制完整提交 SHA')
+                  void navigator.clipboard
+                    ?.writeText(task.head_sha || '')
+                    .then(() => message.success('已复制完整提交 SHA'))
+                    .catch(() => message.error('复制失败，请手动选择文本'))
                 }}
               >
                 复制 SHA

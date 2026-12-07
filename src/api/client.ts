@@ -581,6 +581,7 @@ async function request<T>(
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(new DOMException('timeout', 'TimeoutError')), timeoutMs)
   let res: Response
+  let text: string
   try {
     res = await fetch(url.toString(), {
       method: opts.method || 'GET',
@@ -588,10 +589,11 @@ async function request<T>(
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: ctrl.signal,
     })
+    // 超时必须覆盖到 body 读完：只等 headers 的话，服务端发完头再停会永远挂住
+    text = await res.text()
   } finally {
     clearTimeout(timer)
   }
-  const text = await res.text()
   let json: unknown = null
   try {
     json = text ? JSON.parse(text) : null
@@ -614,8 +616,13 @@ async function request<T>(
     ) {
       notifyUnauthorized()
     }
-    const raw = text.trim()
-    const msg = payload?.message || (!raw.startsWith('<') ? raw : '') || `HTTP ${res.status}`
+    // 只信任结构化文案：envelope 的 message，或 `{error}` 形态 JSON 的 error 键
+    // （failJSON/respondJSON 会把它提到 message，但裸 JSON 形态仍要兜住）。
+    // 非 JSON 裸文本（网关倾倒/HTML/代理报文）一律不进用户可见文案。
+    const errKey = (json as { error?: unknown } | null)?.error
+    const msg =
+      payload?.message ||
+      (typeof errKey === 'string' && errKey.trim() ? errKey.trim() : `HTTP ${res.status}`)
     throw new ApiError(res.status, payload?.code, msg, traceId)
   }
   if (payload && typeof payload === 'object' && 'code' in payload && 'data' in payload) {

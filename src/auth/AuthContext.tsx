@@ -83,11 +83,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(me)
       setCachedUser(me)
     } catch {
+      // permissions 留 undefined（≠ {}）：页面判权是 `!user?.permissions || can(x)`，
+      // 空对象会被当成「权限已知且全无」，一次 me() 失败就把所有入口锁死
       const fallback: Me = {
         username: res.username,
         role: res.role,
         scope: res.scope,
-        permissions: {},
       }
       setUser(fallback)
       setCachedUser(fallback)
@@ -106,7 +107,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         username: res.username,
         role: res.role,
         scope: res.scope,
-        permissions: {},
       }
       setUser(fallback)
       setCachedUser(fallback)

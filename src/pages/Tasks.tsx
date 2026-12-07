@@ -89,6 +89,9 @@ export default function Tasks() {
     const r = sp.get('repo') || ''
     const n = sp.get('number') || ''
     if (wantNew || (o && r)) {
+      // 深链/侧栏召唤都先清空再填，避免沿用上次会话残留的仓/PR 坐标
+      form.resetFields()
+      setCoords(EMPTY_COORDS)
       if (o && r) {
         setCoords({ platform: p || defaultPlatform(opts), owner: o, repo: r })
         if (n) form.setFieldsValue({ number: Number(n) || undefined })
@@ -273,7 +276,11 @@ export default function Tasks() {
         </Space>
 
         <Table<TaskRow>
-          rowKey={(r) => r.id || r.task_id || ''}
+          rowKey={(r) =>
+            r.id ||
+            r.task_id ||
+            `${r.platform}/${r.owner}/${r.repo}#${r.number}@${r.created_at || r.updated_at || ''}`
+          }
           loading={loading}
           dataSource={list}
           scroll={{ x: 880 }}
@@ -364,6 +371,7 @@ export default function Tasks() {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         size={560}
+        destroyOnHidden
         title={
           <div style={{ lineHeight: 1.3 }}>
             <div style={{ fontSize: t.font.lg, fontWeight: t.weight.semibold }}>发起审查</div>

@@ -71,6 +71,10 @@ export default function Assistant() {
   const [reviewCtx, setReviewCtx] = useState<ReviewContextData>(EMPTY_CTX)
 
   const autoPickedRef = useRef(false)
+  const selectedRef = useRef(selected)
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
   const ctxGenRef = useRef(0)
 
   const selectTarget = useCallback(
@@ -109,9 +113,10 @@ export default function Assistant() {
         setPrItems(list)
         if (!autoPickedRef.current && list.length > 0) {
           autoPickedRef.current = true
-          setSelected((cur) => {
-            if (cur) return cur
-            const first = list[0].target
+          const first = list[0].target
+          // 副作用（路由参数）不进 setState updater——updater 必须纯
+          if (!selectedRef.current) {
+            setSelected(first)
             setParams(
               {
                 platform: first.platform,
@@ -121,8 +126,7 @@ export default function Assistant() {
               },
               { replace: true },
             )
-            return first
-          })
+          }
         }
       })
       .catch((e) => {

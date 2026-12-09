@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { App, Button, Drawer, Form, Input, InputNumber, Select, Space, Typography } from 'antd'
-import type { AgentManifest, BotConfig, BotTemplate, ReviewBot } from '../../api/client'
+import type {
+  AgentManifest,
+  BotConfig,
+  BotTemplate,
+  HarnessProfile,
+  ReviewBot,
+} from '../../api/client'
 import { api, errMsg } from '../../api/client'
 import {
   EVENT_OPTIONS,
@@ -15,6 +21,7 @@ import {
 } from './shared'
 
 interface FormValues {
+  harness_profile?: string
   name: string
   slug: string
   description?: string
@@ -27,6 +34,7 @@ interface FormValues {
   paths?: string[]
   labels?: string[]
   events?: string[]
+  trigger_match?: string
   timeout_seconds?: number
   sandbox?: string
   max_review_n?: number
@@ -34,6 +42,7 @@ interface FormValues {
 }
 
 const toValues = (cfg: BotConfig): FormValues => ({
+  harness_profile: cfg.harness_profile || '',
   name: cfg.name,
   slug: cfg.slug,
   description: cfg.description || '',
@@ -46,6 +55,7 @@ const toValues = (cfg: BotConfig): FormValues => ({
   paths: cfg.triggers?.paths || [],
   labels: cfg.triggers?.labels || [],
   events: cfg.triggers?.events || [],
+  trigger_match: cfg.triggers?.match || 'any',
   timeout_seconds: cfg.execution?.timeout_seconds ?? 900,
   sandbox: cfg.execution?.sandbox || 'readonly',
   max_review_n: cfg.execution?.max_review_n ?? 1,
@@ -58,6 +68,7 @@ export default function BotFormDrawer({
   preset,
   templates,
   agents,
+  profiles,
   onClose,
   onSaved,
 }: {
@@ -66,6 +77,8 @@ export default function BotFormDrawer({
   preset: Partial<BotConfig> | null
   templates: BotTemplate[]
   agents: AgentManifest[]
+  /** 已发布 HarnessProfile 候选（slug；引用后执行画像以 profile 为准）。 */
+  profiles: HarnessProfile[]
   onClose: () => void
   onSaved: () => void
 }) {
@@ -120,6 +133,7 @@ export default function BotFormDrawer({
         paths: v.paths || [],
         labels: v.labels || [],
         events: v.events || [],
+        match: v.trigger_match || 'any',
       },
       execution: {
         timeout_seconds: v.timeout_seconds ?? 900,
@@ -127,6 +141,7 @@ export default function BotFormDrawer({
         max_review_n: v.max_review_n ?? 1,
       },
       model: (v.model || '').trim(),
+      harness_profile: v.harness_profile || '',
     }
     setSaving(true)
     try {
@@ -223,6 +238,20 @@ export default function BotFormDrawer({
         <Form.Item name="skill_refs" label="方法论引用（skill_refs）">
           <Select mode="tags" placeholder="输入后回车，例如 go-concurrency" />
         </Form.Item>
+        <Form.Item
+          name="harness_profile"
+          label="执行画像（harness_profile）"
+          extra="引用后超时/采样整体以画像为准（本表单的执行项被忽略）；画像删除/停用会 fail-closed"
+        >
+          <Select
+            allowClear
+            options={(profiles || []).map((p) => ({
+              value: p.slug,
+              label: `${p.slug}（${p.harness}）`,
+            }))}
+            placeholder="不引用（用本 Bot 执行项）"
+          />
+        </Form.Item>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
           <Form.Item name="paths" label="触发路径（glob）">
             <Select mode="tags" placeholder="**/*.go" />
@@ -234,6 +263,18 @@ export default function BotFormDrawer({
             <Select mode="multiple" options={EVENT_OPTIONS} placeholder="cr.opened" />
           </Form.Item>
         </div>
+        <Form.Item
+          name="trigger_match"
+          label="触发组合（match）"
+          extra="any=任一类型命中即触发（缺省）；all=每个已配置类型都必须命中（类型间 AND）"
+        >
+          <Select
+            options={[
+              { value: 'any', label: 'any · 任一命中（缺省）' },
+              { value: 'all', label: 'all · 全部命中' },
+            ]}
+          />
+        </Form.Item>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
           <Form.Item name="timeout_seconds" label="单次超时（秒）">
             <InputNumber min={30} max={3600} style={{ width: '100%' }} />

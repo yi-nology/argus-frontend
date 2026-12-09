@@ -18,7 +18,13 @@ import {
   Typography,
 } from 'antd'
 import { MoreOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import type { AgentManifest, BotConfig, BotTemplate, ReviewBot } from '../api/client'
+import type {
+  AgentManifest,
+  BotConfig,
+  BotTemplate,
+  HarnessProfile,
+  ReviewBot,
+} from '../api/client'
 import { api, errMsg } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { EmptyHint, Panel } from '../components/Widgets'
@@ -79,7 +85,7 @@ export default function Bots() {
 
   const { data, loading, errorText, refresh } = useApi(
     async () => {
-      const [botsRes, tplRes, agentsRes] = await Promise.all([
+      const [botsRes, tplRes, agentsRes, profilesRes] = await Promise.all([
         api.listBots({
           status: status || undefined,
           role: role || undefined,
@@ -88,12 +94,14 @@ export default function Bots() {
         }),
         api.listBotTemplates(),
         api.listAgents(),
+        api.listHarnessProfiles({ status: 'published', limit: 100 }),
       ])
       return {
         bots: botsRes.bots ?? [],
         total: botsRes.total ?? 0,
         templates: tplRes.templates ?? [],
         agents: agentsRes.agents ?? [],
+        profiles: profilesRes.profiles ?? [],
       }
     },
     { refreshDeps: [status, role, q], errorFallback: 'Bot 列表加载失败' },
@@ -101,6 +109,7 @@ export default function Bots() {
   const bots = data?.bots ?? []
   const templates: BotTemplate[] = data?.templates ?? []
   const agents: AgentManifest[] = data?.agents ?? []
+  const profiles: HarnessProfile[] = data?.profiles ?? []
 
   const openCreate = (nextPreset: Partial<BotConfig> | null = null) => {
     setEditing(null)
@@ -454,6 +463,7 @@ export default function Bots() {
         preset={preset}
         templates={templates}
         agents={agents}
+        profiles={profiles}
         onClose={() => setFormOpen(false)}
         onSaved={() => void refresh()}
       />

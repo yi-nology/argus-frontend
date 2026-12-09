@@ -429,9 +429,11 @@ export interface BotConfig {
   gate_mode?: string
   instructions?: string
   skill_refs?: string[]
-  triggers?: { paths?: string[]; labels?: string[]; events?: string[] }
+  triggers?: { paths?: string[]; labels?: string[]; events?: string[]; match?: string }
   execution?: { timeout_seconds?: number; sandbox?: string; max_review_n?: number }
   model?: string
+  /** 引用 HarnessProfile slug（V13.3）：非空时执行画像以 profile 为准。 */
+  harness_profile?: string
 }
 
 /** ReviewBot 服务端投影（状态/版本由服务端维护）。 */
@@ -473,7 +475,128 @@ export interface BotTemplate {
   gate_mode: string
   instructions?: string
   skill_refs?: string[]
-  triggers?: { paths?: string[]; labels?: string[]; events?: string[] }
+  triggers?: { paths?: string[]; labels?: string[]; events?: string[]; match?: string }
+}
+
+/** —— V13 Review Workflow Studio —— */
+
+/** 步骤条件（V13-c：match=all|any + min_impact_risk 影响面风险下限）。 */
+export interface WorkflowWhen {
+  paths?: string[]
+  labels?: string[]
+  events?: string[]
+  match?: string
+  min_impact_risk?: string
+}
+
+export interface WorkflowStep {
+  id: string
+  bot: string
+  /** 0/缺省 = 跟随 Bot current_version。 */
+  bot_version?: number
+  mode?: string
+  needs?: string[]
+  /** 仅 cross_review：读取哪些步骤的 findings。 */
+  input_from?: string[]
+  when?: WorkflowWhen
+}
+
+export interface WorkflowLimits {
+  max_parallel?: number
+  /** 单步 token 预算（V13-c；0/缺省 = 不限制）。 */
+  max_tokens_per_step?: number
+}
+
+/** Workflow 配置 schema v1（POST/PUT /workflows 的原始 JSON body）。 */
+export interface WorkflowConfig {
+  schema_version: string
+  slug: string
+  name: string
+  description?: string
+  steps: WorkflowStep[]
+  limits?: WorkflowLimits
+}
+
+/** Workflow 服务端投影（状态/版本由服务端维护）。 */
+export interface ReviewWorkflow {
+  id: string
+  slug: string
+  name: string
+  description?: string
+  status: string
+  schema_version: string
+  current_version: number
+  dirty: boolean
+  config_json?: string
+  created_by?: string
+  updated_by?: string
+  created_at?: number
+  updated_at?: number
+}
+
+export interface ReviewWorkflowVersion {
+  id: string
+  workflow_id: string
+  version: number
+  note?: string
+  config_json?: string
+  created_by?: string
+  created_at?: number
+}
+
+export interface ReviewWorkflowBinding {
+  id: string
+  workflow_id: string
+  platform: string
+  owner: string
+  repo: string
+  enabled: boolean
+  priority: number
+  created_by?: string
+  created_at?: number
+}
+
+export interface WorkflowTemplate {
+  slug: string
+  name: string
+  description?: string
+  config_json: string
+}
+
+/** —— V13.3 HarnessProfile Studio —— */
+
+export interface HarnessProfileConfig {
+  schema_version: string
+  slug: string
+  name: string
+  description?: string
+  harness: string
+  execution?: { timeout_seconds?: number; sandbox?: string; max_review_n?: number }
+  /** 协议保留位：V13 未接线，非空会被后端拒绝。 */
+  model?: string
+}
+
+/** HarnessProfile 服务端投影（状态/版本由服务端维护）。 */
+export interface HarnessProfile extends HarnessProfileConfig {
+  id: string
+  status: string
+  current_version: number
+  dirty: boolean
+  execution_json?: string
+  created_by?: string
+  updated_by?: string
+  created_at?: number
+  updated_at?: number
+}
+
+export interface HarnessProfileVersion {
+  id: string
+  profile_id: string
+  version: number
+  note?: string
+  config_json?: string
+  created_by?: string
+  created_at?: number
 }
 
 /** .reviewagents.yaml 生效视图（三参全传时返回）。 */
@@ -972,6 +1095,116 @@ export const api = {
     request<{ task_id: string; status: string; dry_run: boolean }>(
       `/bots/${encodeURIComponent(id)}/dry-run`,
       { method: 'POST', query: payload },
+    ),
+
+  // —— V13 Review Workflow Studio ——
+  listWorkflows: (query?: { status?: string; q?: string; limit?: number; offset?: number }) =>
+    request<{ workflows?: ReviewWorkflow[]; total?: number }>('/workflows', { query }),
+  getWorkflow: (id: string) =>
+    request<{ workflow: ReviewWorkflow }>(`/workflows/${encodeURIComponent(id)}`).then(
+      (r) => r.workflow,
+    ),
+  createWorkflow: (cfg: WorkflowConfig) =>
+    request<{ workflow: ReviewWorkflow }>('/workflows', { method: 'POST', body: cfg }),
+  updateWorkflow: (id: string, cfg: WorkflowConfig) =>
+    request<{ workflow: ReviewWorkflow }>(`/workflows/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: cfg,
+    }),
+  deleteWorkflow: (id: string) =>
+    request<{ deleted: boolean }>(`/workflows/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  publishWorkflow: (id: string, note?: string) =>
+    request<{ workflow: ReviewWorkflow; version: ReviewWorkflowVersion }>(
+      `/workflows/${encodeURIComponent(id)}/publish`,
+      { method: 'POST', query: { note } },
+    ),
+  rollbackWorkflow: (id: string, version: number, note?: string) =>
+    request<{ workflow: ReviewWorkflow; version: ReviewWorkflowVersion }>(
+      `/workflows/${encodeURIComponent(id)}/rollback`,
+      { method: 'POST', query: { version, note } },
+    ),
+  cloneWorkflow: (id: string, slug: string, name?: string) =>
+    request<{ workflow: ReviewWorkflow }>(`/workflows/${encodeURIComponent(id)}/clone`, {
+      method: 'POST',
+      query: { slug, name },
+    }),
+  exportWorkflow: (id: string) =>
+    request<{ config_json: string }>(`/workflows/${encodeURIComponent(id)}/export`),
+  importWorkflow: (cfg: WorkflowConfig, slug?: string, name?: string) =>
+    request<{ workflow: ReviewWorkflow }>('/workflows/import', {
+      method: 'POST',
+      body: cfg,
+      query: { slug, name },
+    }),
+  listWorkflowTemplates: () => request<{ templates?: WorkflowTemplate[] }>('/workflow-templates'),
+  listWorkflowVersions: (id: string, query?: { limit?: number; offset?: number }) =>
+    request<{ versions?: ReviewWorkflowVersion[]; total?: number }>(
+      `/workflows/${encodeURIComponent(id)}/versions`,
+      { query },
+    ),
+  bindWorkflow: (
+    id: string,
+    payload: { platform: string; owner: string; repo: string; priority?: number },
+  ) =>
+    request<{ binding: ReviewWorkflowBinding }>(`/workflows/${encodeURIComponent(id)}/bind`, {
+      method: 'POST',
+      query: payload,
+    }),
+  unbindWorkflow: (id: string, payload: { platform: string; owner: string; repo: string }) =>
+    request<{ deleted: boolean }>(`/workflows/${encodeURIComponent(id)}/bind`, {
+      method: 'DELETE',
+      query: payload,
+    }),
+  listWorkflowBindings: (id: string) =>
+    request<{ bindings?: ReviewWorkflowBinding[] }>(
+      `/workflows/${encodeURIComponent(id)}/bindings`,
+    ),
+  dryRunWorkflow: (
+    id: string,
+    payload: { platform: string; owner: string; repo: string; number: string },
+  ) =>
+    request<{ task_id: string; status: string; dry_run: boolean }>(
+      `/workflows/${encodeURIComponent(id)}/dry-run`,
+      { method: 'POST', query: payload },
+    ),
+
+  // —— V13.3 HarnessProfile Studio ——
+  listHarnessProfiles: (query?: {
+    status?: string
+    harness?: string
+    q?: string
+    limit?: number
+    offset?: number
+  }) => request<{ profiles?: HarnessProfile[]; total?: number }>('/harness-profiles', { query }),
+  getHarnessProfile: (id: string) =>
+    request<{ profile: HarnessProfile }>(`/harness-profiles/${encodeURIComponent(id)}`).then(
+      (r) => r.profile,
+    ),
+  createHarnessProfile: (cfg: HarnessProfileConfig) =>
+    request<{ profile: HarnessProfile }>('/harness-profiles', { method: 'POST', body: cfg }),
+  updateHarnessProfile: (id: string, cfg: HarnessProfileConfig) =>
+    request<{ profile: HarnessProfile }>(`/harness-profiles/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: cfg,
+    }),
+  deleteHarnessProfile: (id: string) =>
+    request<{ deleted: boolean }>(`/harness-profiles/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  publishHarnessProfile: (id: string, note?: string) =>
+    request<{ profile: HarnessProfile; version: HarnessProfileVersion }>(
+      `/harness-profiles/${encodeURIComponent(id)}/publish`,
+      { method: 'POST', query: { note } },
+    ),
+  rollbackHarnessProfile: (id: string, version: number, note?: string) =>
+    request<{ profile: HarnessProfile; version: HarnessProfileVersion }>(
+      `/harness-profiles/${encodeURIComponent(id)}/rollback`,
+      { method: 'POST', query: { version, note } },
+    ),
+  listHarnessProfileVersions: (id: string, query?: { limit?: number; offset?: number }) =>
+    request<{ versions?: HarnessProfileVersion[]; total?: number }>(
+      `/harness-profiles/${encodeURIComponent(id)}/versions`,
+      { query },
     ),
   /** 仓库分支清单 + 默认分支（v8.8.0）。 */
   repoBranches: (query: { platform: string; owner: string; repo: string }) =>

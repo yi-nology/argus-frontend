@@ -1527,6 +1527,9 @@ const SSE_RETRY_MAX_MS = 30_000
 const sseListeners = new Set<(e: TaskEvent) => void>()
 let sseCtrl: AbortController | null = null
 let sseActive = false
+// 服务端 SSE `id:` 帧 = event_outbox 单调游标；重连回传 Last-Event-ID，
+// 服务端按 oekit/pkg/sse 游标回放补断线缺口（只补状态事件，delta 不回放）。
+let sseLastEventId = ''
 
 function startSharedSSE(): void {
   if (sseActive) return
@@ -1542,7 +1545,11 @@ function startSharedSSE(): void {
       if (!tok) break
       try {
         const res = await fetch(`${API_BASE}/events`, {
-          headers: { Accept: 'text/event-stream', Authorization: `Bearer ${tok}` },
+          headers: {
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${tok}`,
+            ...(sseLastEventId ? { 'Last-Event-ID': sseLastEventId } : {}),
+          },
           signal: ctrl.signal,
         })
         if (res.status === 401) {
@@ -1563,12 +1570,15 @@ function startSharedSSE(): void {
             const frame = buf.slice(0, idx)
             buf = buf.slice(idx + 2)
             let data = ''
+            let frameId = ''
             for (const line of frame.split('\n')) {
               if (line.startsWith('data:')) data += line.slice(5).trim()
+              else if (line.startsWith('id:')) frameId = line.slice(3).trim()
             }
             if (data) {
               try {
                 const ev = JSON.parse(data) as TaskEvent
+                if (frameId) sseLastEventId = frameId
                 for (const fn of sseListeners) fn(ev)
               } catch {
                 /* 非 JSON 帧（保活等）忽略 */

@@ -609,6 +609,55 @@ export interface RepoConfigView {
   plugins?: { name: string; repoEffect?: string; routedBy?: string; note?: string }[]
 }
 
+/** —— #16 后半 ReviewPolicy Studio —— */
+
+export interface ReviewPolicyConfig {
+  schema_version: string
+  slug: string
+  name: string
+  description?: string
+  severity_floor?: string
+  findings_cap?: number
+  min_impact_risk?: string
+  advisory?: boolean
+  report_mode?: string
+  report_template?: string
+}
+
+/** ReviewPolicy 服务端投影（状态/版本由服务端维护）。 */
+export interface ReviewPolicy extends ReviewPolicyConfig {
+  id: string
+  status: string
+  current_version: number
+  dirty: boolean
+  config_json?: string
+  created_by?: string
+  updated_by?: string
+  created_at?: number
+  updated_at?: number
+}
+
+export interface ReviewPolicyVersion {
+  id: string
+  policy_id: string
+  version: number
+  note?: string
+  config_json?: string
+  created_by?: string
+  created_at?: number
+}
+
+/** ReviewPolicy 仓库坐标绑定投影。 */
+export interface ReviewPolicyBinding {
+  id: string
+  policy_id: string
+  platform: string
+  owner: string
+  repo: string
+  created_by?: string
+  created_at?: number
+}
+
 /** 任务进度事件（SSE /events data 载荷；字段与服务端 progress.Event 对账）。 */
 export interface TaskEvent {
   type?: string
@@ -1206,6 +1255,62 @@ export const api = {
       `/harness-profiles/${encodeURIComponent(id)}/versions`,
       { query },
     ),
+  // —— #16 后半 ReviewPolicy Studio ——
+  listReviewPolicies: (query?: { status?: string; q?: string; limit?: number; offset?: number }) =>
+    request<{ items?: ReviewPolicy[]; total?: number }>('/review-policies', { query }),
+  getReviewPolicy: (id: string) =>
+    request<{ policy: ReviewPolicy }>(`/review-policies/${encodeURIComponent(id)}`).then(
+      (r) => r.policy,
+    ),
+  createReviewPolicy: (cfg: ReviewPolicyConfig) =>
+    request<{ policy: ReviewPolicy }>('/review-policies', { method: 'POST', body: cfg }),
+  updateReviewPolicy: (id: string, cfg: ReviewPolicyConfig) =>
+    request<{ policy: ReviewPolicy }>(`/review-policies/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: cfg,
+    }),
+  deleteReviewPolicy: (id: string) =>
+    request<{ deleted: boolean }>(`/review-policies/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  publishReviewPolicy: (id: string, note?: string) =>
+    request<{ policy: ReviewPolicy; version: ReviewPolicyVersion }>(
+      `/review-policies/${encodeURIComponent(id)}/publish`,
+      { method: 'POST', query: { note } },
+    ),
+  rollbackReviewPolicy: (id: string, version: number, note?: string) =>
+    request<{ policy: ReviewPolicy; version: ReviewPolicyVersion }>(
+      `/review-policies/${encodeURIComponent(id)}/rollback`,
+      { method: 'POST', query: { version, note } },
+    ),
+  listReviewPolicyVersions: (id: string, query?: { limit?: number; offset?: number }) =>
+    request<{ items?: ReviewPolicyVersion[]; total?: number }>(
+      `/review-policies/${encodeURIComponent(id)}/versions`,
+      { query },
+    ),
+  /** 仓库坐标绑定策略（同坐标覆盖换绑；未发布策略后端 409 拒绑）。 */
+  upsertReviewPolicyBinding: (payload: {
+    platform: string
+    owner: string
+    repo: string
+    policy_id: string
+  }) =>
+    request<{ binding: ReviewPolicyBinding }>('/repo-policy-binding', {
+      method: 'PUT',
+      body: payload,
+    }),
+  getReviewPolicyBinding: (query: { platform: string; owner: string; repo: string }) =>
+    request<{ binding?: ReviewPolicyBinding }>('/repo-policy-binding', { query }),
+  deleteReviewPolicyBinding: (query: { platform: string; owner: string; repo: string }) =>
+    request<{ deleted?: boolean }>('/repo-policy-binding', {
+      method: 'DELETE',
+      query,
+    }),
+  listReviewPolicyBindings: (query: { policy_id: string; limit?: number; offset?: number }) =>
+    request<{ items?: ReviewPolicyBinding[]; total?: number }>('/repo-policy-bindings', {
+      query,
+    }),
+
   /** 仓库分支清单 + 默认分支（v8.8.0）。 */
   repoBranches: (query: { platform: string; owner: string; repo: string }) =>
     request<RepoBranches>('/repos/branches', { query: query }),

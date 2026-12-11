@@ -59,6 +59,7 @@ export default defineConfig({
         { path: 'bots', component: '@/pages/Bots' },
         { path: 'workflows', component: '@/pages/Workflows' },
         { path: 'profiles', component: '@/pages/Profiles' },
+        { path: 'policies', component: '@/pages/Policies' },
         { path: 'settings/repos', component: '@/pages/RepoSettings' },
         { path: 'settings/platforms', component: '@/pages/PlatformAccounts' },
         { path: 'settings/tenants', component: '@/pages/TenantPlatforms' },

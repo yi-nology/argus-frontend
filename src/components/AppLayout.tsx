@@ -75,6 +75,7 @@ const NAV: NavItem[] = [
   { key: '/bots', icon: <RobotOutlined />, label: '审查 Bots', group: 'review' },
   { key: '/workflows', icon: <PartitionOutlined />, label: '审查工作流', group: 'review' },
   { key: '/profiles', icon: <ProfileOutlined />, label: '执行画像', group: 'review' },
+  { key: '/policies', icon: <SafetyCertificateOutlined />, label: '审查策略', group: 'review' },
   { key: '/findings', icon: <BugOutlined />, label: '意见治理', group: 'govern' },
   // 治理三页对全部登录角色可见（决策依据可读）；写操作仍由服务端 decide_review 二次判定。
   // 此前 perm:decide_review 把 admin 整页藏掉——admin 看不到合并决策材料，易用性硬伤。

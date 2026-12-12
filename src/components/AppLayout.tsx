@@ -165,7 +165,7 @@ function NavList({
           >
             {GROUP_LABELS[group]}
           </div>
-          <ul style={{ listStyle: 'none', margin: 0, padding: `0 ${t.space.sm}px` }}>
+          <ul style={{ listStyle: 'none', margin: 0, padding: `0 ${t.space.md}px` }}>
             {items.map((n) => {
               const active = pathname === n.key || pathname.startsWith(n.key + '/')
               return (
@@ -181,7 +181,7 @@ function NavList({
                       gap: t.space.sm,
                       height: 34,
                       marginBlock: 2,
-                      paddingInline: t.space.sm,
+                      paddingInline: t.space.md,
                       borderRadius: t.radius.md,
                       fontSize: t.font.md,
                       lineHeight: 1,
@@ -242,8 +242,9 @@ export default function AppLayout() {
 
   const canCreateReview = !user?.permissions || can('request_review')
 
+  // 主操作置顶（GitHub/Linear 同款）：导航未撑满时不再在底部留空洞
   const newTaskBtn = canCreateReview ? (
-    <div style={{ padding: `${t.space.md}px ${t.space.sm}px ${t.space.lg}px` }}>
+    <div style={{ padding: `${t.space.sm}px ${t.space.md}px ${t.space.md}px` }}>
       <button
         type="button"
         className="cta-card"
@@ -364,9 +365,9 @@ export default function AppLayout() {
         {!compact && (
           <aside
             style={{
-              width: 220,
-              minWidth: 220,
-              flex: '0 0 220px',
+              width: 232,
+              minWidth: 232,
+              flex: '0 0 232px',
               position: 'sticky',
               top: 56,
               alignSelf: 'flex-start',
@@ -374,11 +375,11 @@ export default function AppLayout() {
               overflowY: 'auto',
               background: t.color.surface,
               borderRight: `1px solid ${t.color.borderMuted}`,
-              paddingTop: t.space.md,
+              padding: `${t.space.md}px 0 ${t.space.lg}px`,
             }}
           >
-            <NavList groups={navGroups} pathname={loc.pathname} />
             {newTaskBtn}
+            <NavList groups={navGroups} pathname={loc.pathname} />
           </aside>
         )}
 
@@ -390,13 +391,13 @@ export default function AppLayout() {
           styles={{ body: { padding: 0, background: t.color.surface } }}
         >
           <div style={{ paddingTop: t.space.md }}>
+            {newTaskBtn}
             <NavList
               groups={navGroups}
               pathname={loc.pathname}
               onNavigate={() => setDrawerOpen(false)}
             />
           </div>
-          {newTaskBtn}
         </Drawer>
 
         <main style={{ flex: 1, minWidth: 0, minHeight: 360 }}>

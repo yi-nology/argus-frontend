@@ -318,10 +318,18 @@ export default function Policies() {
   ]
 
   return (
-    <Panel
-      title="审查策略"
-      extra={
-        <Space>
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            审查策略
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            ReviewPolicy 版本化配置：严重级门槛 / taskKnobs /
+            完备性缺省。绑定到仓库后对任务生效；优先级为实例默认、绑定策略、repo_settings 覆盖。
+          </Typography.Paragraph>
+        </div>
+        <Space wrap>
           <Select
             style={{ width: 120 }}
             placeholder="状态"
@@ -340,7 +348,9 @@ export default function Policies() {
             allowClear
             style={{ width: 220 }}
           />
-          <Button icon={<ReloadOutlined />} onClick={() => void refresh()} />
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void refresh()}>
+            刷新
+          </Button>
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -353,33 +363,35 @@ export default function Policies() {
             新建策略
           </Button>
         </Space>
-      }
-    >
-      {errorText ? (
-        <Alert type="error" showIcon message={errorText} style={{ marginBottom: 12 }} />
-      ) : null}
-      {policies.length === 0 && !loading ? (
-        <EmptyHint description="尚无审查策略——创建后绑定到仓库坐标即可对任务生效（实例默认 < 绑定策略 < repo_settings 覆盖）" />
-      ) : null}
-      <Table rowKey="id" size="small" loading={loading} dataSource={policies} columns={columns} />
-      <PolicyFormDrawer
-        open={formOpen}
-        policy={editing}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => void refresh()}
-      />
-      <PolicyVersionsDrawer
-        open={!!versionsP}
-        policy={versionsP}
-        onClose={() => setVersionsP(null)}
-        onRolledBack={() => void refresh()}
-      />
-      <BindingDrawer
-        open={!!bindingP}
-        policy={bindingP}
-        onClose={() => setBindingP(null)}
-        onChanged={() => void refresh()}
-      />
-    </Panel>
+      </div>
+
+      <Panel>
+        {errorText ? (
+          <Alert type="error" showIcon message={errorText} style={{ marginBottom: 12 }} />
+        ) : null}
+        {policies.length === 0 && !loading ? (
+          <EmptyHint description="尚无审查策略——创建后绑定到仓库坐标即可对任务生效（实例默认 < 绑定策略 < repo_settings 覆盖）" />
+        ) : null}
+        <Table rowKey="id" size="small" loading={loading} dataSource={policies} columns={columns} />
+        <PolicyFormDrawer
+          open={formOpen}
+          policy={editing}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => void refresh()}
+        />
+        <PolicyVersionsDrawer
+          open={!!versionsP}
+          policy={versionsP}
+          onClose={() => setVersionsP(null)}
+          onRolledBack={() => void refresh()}
+        />
+        <BindingDrawer
+          open={!!bindingP}
+          policy={bindingP}
+          onClose={() => setBindingP(null)}
+          onChanged={() => void refresh()}
+        />
+      </Panel>
+    </div>
   )
 }

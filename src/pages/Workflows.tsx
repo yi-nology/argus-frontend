@@ -303,9 +303,17 @@ export default function Workflows() {
   ]
 
   return (
-    <Panel
-      title="Review Workflow Studio"
-      extra={
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            审查工作流
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            多 Bot 审查编排：DAG 步骤、条件路由（match +
+            min_impact_risk）、委派节点、步骤预算；发布后绑定仓库生效，重试由任务快照冻结版本口径。
+          </Typography.Paragraph>
+        </div>
         <Space wrap>
           <Select
             style={{ width: 140 }}
@@ -341,191 +349,194 @@ export default function Workflows() {
             导入
           </Button>
         </Space>
-      }
-    >
-      {errorText ? (
-        <Alert type="error" showIcon message={errorText} style={{ marginBottom: 12 }} />
-      ) : null}
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        多 Bot 审查编排：DAG 步骤、条件路由（match + min_impact_risk）、委派节点、步骤预算； 发布 +
-        绑定仓库后生效，重试由任务快照冻结版本口径。
-      </Typography.Paragraph>
-      {workflows.length === 0 && !loading ? (
-        <EmptyHint description="还没有工作流——从模板或新建开始，发布后绑定到仓库生效" />
-      ) : (
-        <Table
-          rowKey="id"
-          size="small"
-          loading={loading}
-          dataSource={workflows}
-          columns={columns}
+      </div>
+
+      <Panel>
+        {errorText ? (
+          <Alert type="error" showIcon message={errorText} style={{ marginBottom: 12 }} />
+        ) : null}
+        {workflows.length === 0 && !loading ? (
+          <EmptyHint description="还没有工作流——从模板或新建开始，发布后绑定到仓库生效" />
+        ) : (
+          <Table
+            rowKey="id"
+            size="small"
+            loading={loading}
+            dataSource={workflows}
+            columns={columns}
+          />
+        )}
+
+        <WorkflowFormDrawer
+          open={formOpen}
+          workflow={editing}
+          preset={preset}
+          templates={templates}
+          bots={bots}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => void refresh()}
         />
-      )}
+        <WorkflowVersionsDrawer
+          open={!!versionsWf}
+          workflow={versionsWf}
+          onClose={() => setVersionsWf(null)}
+          onRolledBack={() => void refresh()}
+        />
+        <WorkflowBindingsDrawer
+          open={!!bindingsWf}
+          workflow={bindingsWf}
+          onClose={() => setBindingsWf(null)}
+          onMutated={() => void refresh()}
+        />
 
-      <WorkflowFormDrawer
-        open={formOpen}
-        workflow={editing}
-        preset={preset}
-        templates={templates}
-        bots={bots}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => void refresh()}
-      />
-      <WorkflowVersionsDrawer
-        open={!!versionsWf}
-        workflow={versionsWf}
-        onClose={() => setVersionsWf(null)}
-        onRolledBack={() => void refresh()}
-      />
-      <WorkflowBindingsDrawer
-        open={!!bindingsWf}
-        workflow={bindingsWf}
-        onClose={() => setBindingsWf(null)}
-        onMutated={() => void refresh()}
-      />
-
-      {/* 模板 */}
-      <Modal
-        title="内置工作流模板"
-        open={templatesOpen}
-        footer={null}
-        onCancel={() => setTemplatesOpen(false)}
-        width={640}
-      >
-        <Space direction="vertical" style={{ width: '100%' }}>
-          {templates.map((t) => (
-            <div
-              key={t.slug}
-              style={{
-                border: '1px solid var(--ant-color-border, #ddd)',
-                borderRadius: 8,
-                padding: 12,
-              }}
-            >
-              <div>
-                <Typography.Text strong>{t.name}</Typography.Text>
-                <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                  {t.slug}
-                </Typography.Text>
-              </div>
-              <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-                {t.description}
-              </Typography.Paragraph>
-              <Button
-                size="small"
-                type="primary"
-                ghost
-                onClick={() => {
-                  setTemplatesOpen(false)
-                  openCreate(parseWorkflowConfig(t.config_json))
+        {/* 模板 */}
+        <Modal
+          title="内置工作流模板"
+          open={templatesOpen}
+          footer={null}
+          onCancel={() => setTemplatesOpen(false)}
+          width={640}
+        >
+          <Space direction="vertical" style={{ width: '100%' }}>
+            {templates.map((t) => (
+              <div
+                key={t.slug}
+                style={{
+                  border: '1px solid var(--ant-color-border, #ddd)',
+                  borderRadius: 8,
+                  padding: 12,
                 }}
               >
-                用此模板新建
-              </Button>
-            </div>
-          ))}
-        </Space>
-      </Modal>
-
-      {/* 导出 */}
-      <Modal
-        title={`导出 · ${exportWf?.name || ''}`}
-        open={!!exportWf}
-        footer={null}
-        onCancel={() => setExportWf(null)}
-        width={680}
-      >
-        <Input.TextArea rows={14} value={exportJson} readOnly style={{ fontFamily: 'monospace' }} />
-      </Modal>
-
-      {/* 导入 */}
-      <Modal
-        title="导入工作流（schema v1 JSON）"
-        open={importOpen}
-        onOk={() => void doImport()}
-        onCancel={() => setImportOpen(false)}
-        width={680}
-        okText="导入为草稿"
-      >
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Space>
-            <Input
-              style={{ width: 220 }}
-              placeholder="覆盖 slug（可选）"
-              value={importSlug}
-              onChange={(e) => setImportSlug(e.target.value)}
-            />
-            <Input
-              style={{ width: 220 }}
-              placeholder="覆盖名称（可选）"
-              value={importName}
-              onChange={(e) => setImportName(e.target.value)}
-            />
+                <div>
+                  <Typography.Text strong>{t.name}</Typography.Text>
+                  <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
+                    {t.slug}
+                  </Typography.Text>
+                </div>
+                <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+                  {t.description}
+                </Typography.Paragraph>
+                <Button
+                  size="small"
+                  type="primary"
+                  ghost
+                  onClick={() => {
+                    setTemplatesOpen(false)
+                    openCreate(parseWorkflowConfig(t.config_json))
+                  }}
+                >
+                  用此模板新建
+                </Button>
+              </div>
+            ))}
           </Space>
+        </Modal>
+
+        {/* 导出 */}
+        <Modal
+          title={`导出 · ${exportWf?.name || ''}`}
+          open={!!exportWf}
+          footer={null}
+          onCancel={() => setExportWf(null)}
+          width={680}
+        >
           <Input.TextArea
-            rows={12}
-            placeholder='{"schema_version":"argus.workflow/v1", ...}'
-            value={importJson}
-            onChange={(e) => setImportJson(e.target.value)}
+            rows={14}
+            value={exportJson}
+            readOnly
             style={{ fontFamily: 'monospace' }}
           />
-        </Space>
-      </Modal>
+        </Modal>
 
-      {/* 克隆 */}
-      <Modal
-        title={`克隆 · ${cloneWf?.name || ''}`}
-        open={!!cloneWf}
-        onOk={() => void doClone()}
-        onCancel={() => setCloneWf(null)}
-        okText="克隆"
-      >
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Input
-            placeholder="新 slug"
-            value={cloneSlug}
-            onChange={(e) => setCloneSlug(e.target.value)}
-          />
-          <Input
-            placeholder="新名称（可选）"
-            value={cloneName}
-            onChange={(e) => setCloneName(e.target.value)}
-          />
-        </Space>
-      </Modal>
+        {/* 导入 */}
+        <Modal
+          title="导入工作流（schema v1 JSON）"
+          open={importOpen}
+          onOk={() => void doImport()}
+          onCancel={() => setImportOpen(false)}
+          width={680}
+          okText="导入为草稿"
+        >
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Space>
+              <Input
+                style={{ width: 220 }}
+                placeholder="覆盖 slug（可选）"
+                value={importSlug}
+                onChange={(e) => setImportSlug(e.target.value)}
+              />
+              <Input
+                style={{ width: 220 }}
+                placeholder="覆盖名称（可选）"
+                value={importName}
+                onChange={(e) => setImportName(e.target.value)}
+              />
+            </Space>
+            <Input.TextArea
+              rows={12}
+              placeholder='{"schema_version":"argus.workflow/v1", ...}'
+              value={importJson}
+              onChange={(e) => setImportJson(e.target.value)}
+              style={{ fontFamily: 'monospace' }}
+            />
+          </Space>
+        </Modal>
 
-      {/* 试跑 */}
-      <Modal
-        title={`试跑工作流 · ${dryWf?.name || ''}`}
-        open={!!dryWf}
-        onOk={() => void doDryRun()}
-        onCancel={() => setDryWf(null)}
-        okText="创建试跑任务"
-        okButtonProps={{ loading: dryBusy }}
-      >
-        <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-          异步创建 dry_run 任务（分析照跑、不回帖/无副作用）；同 PR 有在飞任务时后端返回 409。
-        </Typography.Paragraph>
-        <Form form={dryForm} layout="vertical">
-          <div
-            style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}
-          >
-            <Form.Item name="platform" label="Platform" rules={[{ required: true }]}>
-              <Input placeholder="gitea" />
-            </Form.Item>
-            <Form.Item name="owner" label="Owner" rules={[{ required: true }]}>
-              <Input placeholder="owner" />
-            </Form.Item>
-            <Form.Item name="repo" label="Repo" rules={[{ required: true }]}>
-              <Input placeholder="repo" />
-            </Form.Item>
-            <Form.Item name="number" label="PR/MR 号" rules={[{ required: true }]}>
-              <Input placeholder="12" />
-            </Form.Item>
-          </div>
-        </Form>
-      </Modal>
-    </Panel>
+        {/* 克隆 */}
+        <Modal
+          title={`克隆 · ${cloneWf?.name || ''}`}
+          open={!!cloneWf}
+          onOk={() => void doClone()}
+          onCancel={() => setCloneWf(null)}
+          okText="克隆"
+        >
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Input
+              placeholder="新 slug"
+              value={cloneSlug}
+              onChange={(e) => setCloneSlug(e.target.value)}
+            />
+            <Input
+              placeholder="新名称（可选）"
+              value={cloneName}
+              onChange={(e) => setCloneName(e.target.value)}
+            />
+          </Space>
+        </Modal>
+
+        {/* 试跑 */}
+        <Modal
+          title={`试跑工作流 · ${dryWf?.name || ''}`}
+          open={!!dryWf}
+          onOk={() => void doDryRun()}
+          onCancel={() => setDryWf(null)}
+          okText="创建试跑任务"
+          okButtonProps={{ loading: dryBusy }}
+        >
+          <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+            异步创建 dry_run 任务（分析照跑、不回帖/无副作用）；同 PR 有在飞任务时后端返回 409。
+          </Typography.Paragraph>
+          <Form form={dryForm} layout="vertical">
+            <div
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}
+            >
+              <Form.Item name="platform" label="Platform" rules={[{ required: true }]}>
+                <Input placeholder="gitea" />
+              </Form.Item>
+              <Form.Item name="owner" label="Owner" rules={[{ required: true }]}>
+                <Input placeholder="owner" />
+              </Form.Item>
+              <Form.Item name="repo" label="Repo" rules={[{ required: true }]}>
+                <Input placeholder="repo" />
+              </Form.Item>
+              <Form.Item name="number" label="PR/MR 号" rules={[{ required: true }]}>
+                <Input placeholder="12" />
+              </Form.Item>
+            </div>
+          </Form>
+        </Modal>
+      </Panel>
+    </div>
   )
 }
 

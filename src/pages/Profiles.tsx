@@ -200,9 +200,17 @@ export default function Profiles() {
   ]
 
   return (
-    <Panel
-      title="HarnessProfile Studio"
-      extra={
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3} className="page-title">
+            执行画像
+          </Typography.Title>
+          <Typography.Paragraph className="page-sub">
+            同一 Harness 的多套执行画像（超时/采样/沙箱）：在 Bot 表单里用 harness_profile
+            引用；引用后 Bot 自身的 execution 整体忽略，重试口径由任务快照冻结。
+          </Typography.Paragraph>
+        </div>
         <Space wrap>
           <Select
             style={{ width: 140 }}
@@ -237,35 +245,39 @@ export default function Profiles() {
             新建执行画像
           </Button>
         </Space>
-      }
-    >
-      {errorText ? (
-        <Alert type="error" showIcon message={errorText} style={{ marginBottom: 12 }} />
-      ) : null}
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        同一 Harness 的多套执行画像（超时/采样/沙箱）：在 Bot 表单里用 harness_profile 引用；引用后
-        Bot 自身的 execution 整体忽略，重试口径由任务快照冻结。
-      </Typography.Paragraph>
-      {profiles.length === 0 && !loading ? (
-        <EmptyHint description="还没有执行画像——新建后发布，即可在 Bot 表单里引用" />
-      ) : (
-        <Table rowKey="id" size="small" loading={loading} dataSource={profiles} columns={columns} />
-      )}
+      </div>
 
-      <ProfileFormDrawer
-        open={formOpen}
-        profile={editing}
-        preset={null}
-        agents={agents}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => void refresh()}
-      />
-      <ProfileVersionsDrawer
-        open={!!versionsHp}
-        profile={versionsHp}
-        onClose={() => setVersionsHp(null)}
-        onRolledBack={() => void refresh()}
-      />
-    </Panel>
+      <Panel>
+        {errorText ? (
+          <Alert type="error" showIcon message={errorText} style={{ marginBottom: 12 }} />
+        ) : null}
+        {profiles.length === 0 && !loading ? (
+          <EmptyHint description="还没有执行画像——新建后发布，即可在 Bot 表单里引用" />
+        ) : (
+          <Table
+            rowKey="id"
+            size="small"
+            loading={loading}
+            dataSource={profiles}
+            columns={columns}
+          />
+        )}
+
+        <ProfileFormDrawer
+          open={formOpen}
+          profile={editing}
+          preset={null}
+          agents={agents}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => void refresh()}
+        />
+        <ProfileVersionsDrawer
+          open={!!versionsHp}
+          profile={versionsHp}
+          onClose={() => setVersionsHp(null)}
+          onRolledBack={() => void refresh()}
+        />
+      </Panel>
+    </div>
   )
 }

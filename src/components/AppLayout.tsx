@@ -242,24 +242,20 @@ export default function AppLayout() {
 
   const canCreateReview = !user?.permissions || can('request_review')
 
-  // 主操作置顶（GitHub/Linear 同款）：导航未撑满时不再在底部留空洞
+  // 主操作置顶（GitHub/Linear 同款）：单行轻按钮，说明文案留给抽屉
   const newTaskBtn = canCreateReview ? (
     <div style={{ padding: `${t.space.sm}px ${t.space.md}px ${t.space.md}px` }}>
       <button
         type="button"
         className="cta-card"
+        title="对 PR / MR 启动多专家 AI 审查"
         onClick={() => {
           nav('/tasks?new=1')
           setDrawerOpen(false)
         }}
       >
-        <span className="cta-icon" aria-hidden>
-          <PlusOutlined />
-        </span>
-        <span style={{ minWidth: 0 }}>
-          <div className="cta-title">发起审查</div>
-          <div className="cta-desc">对 PR / MR 启动 AI 审查</div>
-        </span>
+        <PlusOutlined />
+        <span>发起审查</span>
       </button>
     </div>
   ) : null

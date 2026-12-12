@@ -243,7 +243,7 @@ export default function AppLayout() {
   const canCreateReview = !user?.permissions || can('request_review')
 
   const newTaskBtn = canCreateReview ? (
-    <div style={{ padding: t.space.lg }}>
+    <div style={{ padding: `${t.space.md}px ${t.space.sm}px ${t.space.lg}px` }}>
       <button
         type="button"
         className="cta-card"
@@ -255,9 +255,9 @@ export default function AppLayout() {
         <span className="cta-icon" aria-hidden>
           <PlusOutlined />
         </span>
-        <span>
+        <span style={{ minWidth: 0 }}>
           <div className="cta-title">发起审查</div>
-          <div className="cta-desc">对 PR / MR 启动多专家 AI 审查</div>
+          <div className="cta-desc">对 PR / MR 启动 AI 审查</div>
         </span>
       </button>
     </div>

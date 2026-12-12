@@ -160,31 +160,40 @@ export default function Quality() {
         </Row>
       )}
 
-      {/* ===== 评论降噪统计 ===== */}
-      <Row gutter={[16, 16]} style={{ marginTop: t.space.lg }}>
-        <Col xs={24} md={8}>
-          <StatCard
-            label="节流跳过回帖"
-            value={fmtNum(stats?.reply_throttled ?? null)}
-            suffix="次"
-            tone={stats?.reply_throttled ? 'attention' : 'default'}
-          />
-        </Col>
-        <Col xs={24} md={8}>
-          <StatCard
-            label="低于最低严重级别静默"
-            value={fmtNum(stats?.silenced_floor ?? null)}
-            suffix="条"
-          />
-        </Col>
-        <Col xs={24} md={8}>
-          <StatCard
-            label="超出单报告上限静默"
-            value={fmtNum(stats?.silenced_cap ?? null)}
-            suffix="条"
-          />
-        </Col>
-      </Row>
+      {/* ===== 评论降噪统计（紧凑指标带：零值不再占三张大卡） ===== */}
+      <div
+        className="panel"
+        style={{
+          marginTop: t.space.lg,
+          padding: `${t.space.md}px ${t.space.xl}px`,
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: `${t.space.md}px ${t.space.huge}px`,
+          alignItems: 'baseline',
+        }}
+      >
+        <span className="meta-sm t-medium" style={{ color: t.color.textMuted }}>
+          评论降噪（近 30 天）
+        </span>
+        <span className="t-sm">
+          节流跳过回帖{' '}
+          <span
+            className="num t-semibold"
+            style={{ color: stats?.reply_throttled ? t.color.attention : t.color.text }}
+          >
+            {fmtNum(stats?.reply_throttled ?? null)}
+          </span>{' '}
+          次
+        </span>
+        <span className="t-sm">
+          低于最低严重级别静默{' '}
+          <span className="num t-semibold">{fmtNum(stats?.silenced_floor ?? null)}</span> 条
+        </span>
+        <span className="t-sm">
+          超出单报告上限静默{' '}
+          <span className="num t-semibold">{fmtNum(stats?.silenced_cap ?? null)}</span> 条
+        </span>
+      </div>
 
       {/* ===== 本月 token 三账本 ===== */}
       <Panel

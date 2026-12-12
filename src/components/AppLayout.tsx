@@ -361,9 +361,9 @@ export default function AppLayout() {
         {!compact && (
           <aside
             style={{
-              width: 232,
-              minWidth: 232,
-              flex: '0 0 232px',
+              width: 208,
+              minWidth: 208,
+              flex: '0 0 208px',
               position: 'sticky',
               top: 56,
               alignSelf: 'flex-start',

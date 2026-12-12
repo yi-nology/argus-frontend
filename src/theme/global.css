@@ -1307,22 +1307,20 @@ body {
 
 /* ── 发起审查 · CTA 与向导式表单 ── */
 
-/* 侧栏 CTA：单行轻按钮，视觉重量 = 导航行 */
+/* 侧栏 CTA：紧凑小按钮（不占满行宽，避免撑大侧栏） */
 .cta-card {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 34px;
-  padding: 0 12px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, var(--color-border-muted));
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--color-accent-subtle);
   color: var(--color-accent);
   cursor: pointer;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   transition:

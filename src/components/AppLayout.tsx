@@ -159,54 +159,24 @@ function NavList({
           key={group}
           style={{ borderTop: gi === 0 ? 'none' : `1px solid ${t.color.borderMuted}` }}
         >
-          <div
-            className="meta-sm"
-            style={{ padding: `${t.space.md}px ${t.space.md}px ${t.space.xs}px` }}
-          >
+          <div className="nav-group-label" style={{ padding: '12px 18px 4px' }}>
             {GROUP_LABELS[group]}
           </div>
-          <ul style={{ listStyle: 'none', margin: 0, padding: `0 ${t.space.md}px` }}>
+          <ul style={{ listStyle: 'none', margin: 0, padding: '0 8px' }}>
             {items.map((n) => {
               const active = pathname === n.key || pathname.startsWith(n.key + '/')
               return (
                 <li key={n.key}>
                   <Link
                     to={n.key}
-                    className={active ? undefined : 'nav-link'}
+                    className={active ? 'nav-item active' : 'nav-item'}
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: t.space.sm,
-                      height: 34,
-                      marginBlock: 2,
-                      paddingInline: t.space.md,
-                      borderRadius: t.radius.md,
-                      fontSize: t.font.md,
-                      lineHeight: 1,
-                      textDecoration: 'none',
-                      fontWeight: active ? t.weight.medium : t.weight.regular,
-                      color: active ? t.color.accent : t.color.textMuted,
-                      background: active ? t.color.accentSubtle : 'transparent',
-                    }}
                   >
-                    <span
-                      aria-hidden
-                      style={{ display: 'inline-flex', fontSize: t.font.lg, flex: 'none' }}
-                    >
+                    <span aria-hidden className="nav-item-icon">
                       {n.icon}
                     </span>
-                    <span
-                      style={{
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {n.label}
-                    </span>
+                    <span className="nav-item-label">{n.label}</span>
                   </Link>
                 </li>
               )

@@ -63,6 +63,49 @@ export interface TaskRow {
   silenced_cap?: number
 }
 
+/** 外部 Harness 自报用量（envelope usage 块）。 */
+export interface HarnessUsageReported {
+  reported?: boolean
+  input_tokens?: number
+  output_tokens?: number
+  tool_calls?: number
+  external_session?: string
+}
+
+/**
+ * 统一执行观测读面（GET /tasks/:id/run；V12 观测工作台）：Run/Attempt 身份、
+ * 用量账本聚合、冻结计划与工作流/委派画像。best-effort 消费方按可选字段渲染。
+ */
+export interface TaskRunInfo {
+  task_id?: string
+  kind?: string
+  status?: string
+  verdict?: string
+  tokens_used?: number
+  head_sha?: string
+  trace_id?: string
+  /** 最新 attempt（usage_events 保序去重末位；artifact 兜底）。 */
+  attempt_id?: string
+  /** 全部 attempt（首现序）。 */
+  attempts?: string[]
+  /** 逐调用实销账聚合（usage_events；不含预算预估）。 */
+  usage?: {
+    calls?: number
+    input?: number
+    output?: number
+    cached?: number
+    cost_usd?: number
+  }
+  workflow_slug?: string
+  workflow_version?: string
+  workflow_summary?: string
+  delegated_mode?: string
+  harness_usage?: HarnessUsageReported
+  harness_profile?: string
+  /** ReviewPlanSnapshot 冻结计划（workflow/bot/profile 版本口径）。 */
+  plan_snapshot?: Record<string, unknown>
+}
+
 /**
  * 统一将后端 unix 秒时间戳转为带 Z 的完整 ISO-8601 UTC 串，交由 dayjs 按浏览器本地时区渲染
  * （修复此前截掉尾 Z 导致国内时区静默早 8 小时的缺陷）。
@@ -970,6 +1013,8 @@ export const api = {
       verdict?: string
       stages?: { stage: string; done: boolean }[]
     }>(`/tasks/${encodeURIComponent(id)}/stages`),
+  /** 统一执行观测读面（V12 观测工作台）：Run/Attempt/用量/冻结计划画像。 */
+  getTaskRun: (id: string) => request<TaskRunInfo>(`/tasks/${encodeURIComponent(id)}/run`),
   createTask: (payload: {
     kind?: number
     platform: string

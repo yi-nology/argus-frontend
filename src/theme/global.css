@@ -1704,3 +1704,196 @@ body {
     max-height: 260px;
   }
 }
+
+/* ---- 执行观测：瀑布图 + 工作流 DAG（#24） ---- */
+.run-obs-block {
+  border-top: 1px solid var(--color-border-muted);
+  margin-top: 12px;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.run-obs-title {
+  color: var(--color-text);
+}
+.wf {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wf-head {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+}
+.wf-note {
+  color: var(--color-attention);
+}
+.wf-list {
+  max-height: 320px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 4px;
+}
+.wf-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) 1fr minmax(96px, auto);
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.wf-row:hover {
+  background: var(--color-surface-subtle);
+}
+.wf-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wf-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-status {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.wf-kind-chip {
+  flex: none;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-muted);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+}
+.wf-kind-chip.wf-kind-step {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+.wf-kind-chip.wf-kind-attempt {
+  border-color: var(--color-border);
+}
+.wf-kind-chip.wf-kind-call {
+  border-style: dashed;
+}
+.wf-track {
+  position: relative;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--color-surface-subtle);
+  overflow: hidden;
+}
+.wf-bar {
+  position: absolute;
+  top: 2px;
+  height: 10px;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--color-accent);
+}
+.wf-bar.wf-kind-call {
+  background: var(--color-info);
+}
+.wf-bar.wf-kind-attempt {
+  background: var(--color-text-subtle);
+}
+.wf-bar.wf-tone-ok {
+  background: var(--color-success);
+}
+.wf-bar.wf-tone-error {
+  background: var(--color-danger);
+}
+.wf-bar.wf-tone-skipped {
+  background: var(--color-border);
+}
+.wf-bar.wf-tone-running {
+  background: var(--color-attention);
+}
+.wf-bar.wf-tone-pending {
+  background: var(--color-border-muted);
+}
+.wf-bar.is-point {
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-info);
+}
+.wf-meta {
+  color: var(--color-text-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.wf-dag-wrap {
+  overflow: auto;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
+  padding: 4px;
+}
+.wf-dag {
+  display: block;
+}
+.wf-dag-edge {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: 1.4;
+}
+.wf-dag-edge.is-dashed {
+  stroke-dasharray: 5 4;
+}
+.wf-dag-arrowhead {
+  fill: var(--color-text-muted);
+}
+.wf-dag-node-box {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+  stroke-width: 1.2;
+}
+.wf-dag-node-title {
+  fill: var(--color-text);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.wf-dag-node-sub {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+}
+.wf-dag-node.wf-tone-ok .wf-dag-node-box {
+  stroke: var(--color-success);
+  fill: var(--color-success-subtle);
+}
+.wf-dag-node.wf-tone-error .wf-dag-node-box {
+  stroke: var(--color-danger);
+  fill: var(--color-danger-subtle);
+}
+.wf-dag-node.wf-tone-skipped .wf-dag-node-box {
+  stroke: var(--color-border);
+  fill: var(--color-surface-muted);
+  stroke-dasharray: 4 3;
+}
+.wf-dag-node.wf-tone-running .wf-dag-node-box {
+  stroke: var(--color-attention);
+  fill: var(--color-attention-subtle);
+}
+@media (max-width: 900px) {
+  .wf-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .wf-meta {
+    text-align: right;
+  }
+}

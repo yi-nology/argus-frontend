@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Argus Frontend Architecture",
+    "subtitle": "TypeScript + Umi 4 + Ant Design 6 审查工作台 — 页面/组件/API/Hook 分层",
+    "output": "docs/architecture/argus-frontend.architecture.html",
+    "locale": "zh-CN"
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "用户会话",
+      "pos": [
+        30,
+        230
+      ],
+      "size": [
+        130,
+        60
+      ]
+    },
+    {
+      "id": "router",
+      "type": "frontend",
+      "label": "Umi Router / Layout",
+      "sublabel": ".umirc.ts + ConsoleLayout",
+      "pos": [
+        220,
+        230
+      ],
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "frontend",
+      "label": "AuthContext",
+      "sublabel": "会话与权限投影",
+      "pos": [
+        220,
+        60
+      ],
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "pages",
+      "type": "frontend",
+      "label": "Pages",
+      "sublabel": "Tasks · TaskDetail · 运营/配置页",
+      "pos": [
+        470,
+        230
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "components",
+      "type": "frontend",
+      "label": "Components",
+      "sublabel": "TaskRunPanel · Widgets · Workbench",
+      "pos": [
+        470,
+        380
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "hooks",
+      "type": "frontend",
+      "label": "Hooks",
+      "sublabel": "useApi · useSseRefresh · useDeepLink",
+      "pos": [
+        730,
+        230
+      ],
+      "size": [
+        190,
+        60
+      ]
+    },
+    {
+      "id": "api",
+      "type": "frontend",
+      "label": "API Client",
+      "sublabel": "src/api/client.ts（信封解包）",
+      "pos": [
+        960,
+        230
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "theme",
+      "type": "frontend",
+      "label": "Theme / Tokens",
+      "sublabel": "tokens.ts · global.css",
+      "pos": [
+        470,
+        60
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "service",
+      "type": "backend",
+      "label": "argus-service API",
+      "sublabel": "受控变更 REST API",
+      "pos": [
+        1200,
+        230
+      ],
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "storage",
+      "type": "database",
+      "label": "Browser Storage",
+      "sublabel": "localStorage 主题/会话偏好",
+      "pos": [
+        220,
+        400
+      ],
+      "size": [
+        170,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "前端应用（src/）",
+      "wraps": [
+        "router",
+        "auth",
+        "pages",
+        "components",
+        "hooks",
+        "api",
+        "theme"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "browser",
+      "to": "router",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "from": "router",
+      "to": "pages"
+    },
+    {
+      "from": "router",
+      "to": "auth"
+    },
+    {
+      "from": "pages",
+      "to": "components"
+    },
+    {
+      "from": "pages",
+      "to": "hooks"
+    },
+    {
+      "from": "components",
+      "to": "theme"
+    },
+    {
+      "from": "hooks",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "service",
+      "label": "REST / JSON"
+    },
+    {
+      "from": "theme",
+      "to": "storage",
+      "label": "主题偏好",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "数据层",
+      "items": [
+        "所有请求经 src/api/client.ts 收口（信封解包 + camel/snake 归一）",
+        "页面/组件通过 hooks/useApi.ts 取数，错误文案与 last-good 统一"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "视觉纪律",
+      "items": [
+        "设计 token 单源 src/theme/tokens.ts",
+        "ESLint 禁止 TSX 裸色值；scripts/check-raw-values.mjs 禁止裸 fontSize/opacity"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "路由",
+      "items": [
+        "Umi 4 配置式路由（.umirc.ts）",
+        "ConsoleLayout 承载 /dashboard /tasks /quality /bots /workflows /policies 等页面"
+      ]
+    }
+  ]
+}

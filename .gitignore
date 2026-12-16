@@ -8,3 +8,6 @@ dist/
 # Umi/Max 生成缓存（构建产物，不是源码；churn 频繁）
 src/.umi/
 src/.umi-production/
+
+# Archify 本地可选诊断报告
+.archify-report/

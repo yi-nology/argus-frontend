@@ -16,6 +16,7 @@ import { api, errMsg, isApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { EmptyHint, MetaLine, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
 import { TaskRunPanel } from '../components/TaskRunPanel'
+import { TaskImpactPanel } from '../components/impact/TaskImpactPanel'
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
 import { useSseRefresh } from '../hooks/useSseRefresh'
@@ -454,6 +455,8 @@ export default function TaskDetail() {
       )}
 
       {runInfo ? <TaskRunPanel info={runInfo} /> : null}
+
+      <TaskImpactPanel taskId={task.id || taskId || ''} />
 
       <Panel
         className="section"

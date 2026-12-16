@@ -50,6 +50,8 @@ export default defineConfig({
         { path: 'quality', component: '@/pages/Quality' },
         { path: 'tasks', component: '@/pages/Tasks' },
         { path: 'tasks/:taskId', component: '@/pages/TaskDetail' },
+        { path: 'tasks/:taskId/impact', component: '@/pages/TaskImpact' },
+        { path: 'repos/map', component: '@/pages/RepoMap' },
         { path: 'findings', component: '@/pages/Findings' },
         { path: 'approvals', component: '@/pages/Approvals' },
         { path: 'merges', component: '@/pages/Merges' },

@@ -10,13 +10,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, App, Button, Popconfirm, Popover, Select, Space, Spin, Tag, Typography } from 'antd'
 import {
+  ApartmentOutlined,
   BranchesOutlined,
   DeleteOutlined,
   ReloadOutlined,
   SaveOutlined,
   UndoOutlined,
 } from '@ant-design/icons'
-import { useSearchParams } from '@umijs/max'
+import { useNavigate, useSearchParams } from '@umijs/max'
 import { api, errMsg, isApiError, type RepoSettingsValues, type RepoStatsRow } from '../api/client'
 import { loadConsoleOptions, type Coords } from '../components/RepoPicker'
 import { EmptyState } from '../components/Widgets'
@@ -55,6 +56,7 @@ export default function RepoSettings() {
     can('manage_instance') ||
     can('manage_membership')
   const [params, setParams] = useSearchParams()
+  const nav = useNavigate()
 
   const [opts, setOpts] = useState<ConsoleOptions | null>(null)
   const [overrideList, setOverrideList] = useState<Coords[]>([])
@@ -446,6 +448,22 @@ export default function RepoSettings() {
       headerRight={
         selected && loaded ? (
           <>
+            <Button
+              size="small"
+              icon={<ApartmentOutlined />}
+              onClick={() =>
+                nav(
+                  '/repos/map?' +
+                    new URLSearchParams({
+                      platform: selected.platform || '',
+                      owner: selected.owner,
+                      repo: selected.repo,
+                    }).toString(),
+                )
+              }
+            >
+              代码地图
+            </Button>
             {dirty && (
               <Button size="small" icon={<UndoOutlined />} onClick={() => loadSelected(selected)}>
                 放弃

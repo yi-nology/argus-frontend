@@ -65,6 +65,54 @@ export interface TaskRow {
   silenced_cap?: number
 }
 
+/** 工作流单步执行摘要（#24：/tasks/:id/run 的 result_json.workflow.steps）。 */
+export interface WorkflowStepInfo {
+  id: string
+  bot?: string
+  version?: number
+  mode?: string
+  status?: string
+  findings?: number
+  duration_ms?: number
+  started_at_ms?: number
+  ended_at_ms?: number
+  delegated?: boolean
+  tokens_used?: number
+  cost_usd?: number
+  note?: string
+}
+
+/** 工作流执行摘要（#24）。 */
+export interface WorkflowRunInfo {
+  slug?: string
+  version?: number
+  steps?: WorkflowStepInfo[]
+}
+
+/** 单 attempt 用量时间跨度（#24：瀑布图 attempt 泳道）。 */
+export interface AttemptSpan {
+  attempt_id?: string
+  started_at_ms?: number
+  ended_at_ms?: number
+  calls?: number
+  input?: number
+  output?: number
+  cached?: number
+  cost_usd?: number
+}
+
+/** 逐调用用量事件（#24：瀑布图调用泳道；末 200 条）。 */
+export interface CallEvent {
+  at_ms?: number
+  attempt_id?: string
+  provider?: string
+  model?: string
+  input?: number
+  output?: number
+  cached?: number
+  cost_usd?: number
+}
+
 /** 外部 Harness 自报用量（envelope usage 块）。 */
 export interface HarnessUsageReported {
   reported?: boolean
@@ -106,6 +154,17 @@ export interface TaskRunInfo {
   harness_profile?: string
   /** ReviewPlanSnapshot 冻结计划（workflow/bot/profile 版本口径）。 */
   plan_snapshot?: Record<string, unknown>
+  /** 任务创建/更新时间（unix 秒；#24）。 */
+  created_at?: number
+  updated_at?: number
+  /** 工作流步骤执行摘要（步骤状态/耗时/成本/起止时间；#24）。 */
+  workflow?: WorkflowRunInfo
+  /** attempt 级起止跨度（#24 瀑布图数据面）。 */
+  attempt_spans?: AttemptSpan[]
+  /** 逐调用事件（末 200 条；#24 瀑布图数据面）。 */
+  call_events?: CallEvent[]
+  /** 调用事件总数（超出 call_events 上限时存在；#24）。 */
+  call_events_total?: number
 }
 
 /**

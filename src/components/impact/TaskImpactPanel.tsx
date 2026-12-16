@@ -14,7 +14,7 @@ import { useApi } from '../../hooks/useApi'
 import { Panel } from '../Widgets'
 import { t } from '../../theme/tokens'
 import ImpactGraph from './ImpactGraph'
-import { saveBlob } from './download'
+import { saveBlob } from '../download'
 
 export function TaskImpactPanel({ taskId }: { taskId: string }) {
   const { message } = App.useApp()

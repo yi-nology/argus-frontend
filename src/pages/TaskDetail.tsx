@@ -15,6 +15,7 @@ import { useNavigate, useParams } from '@umijs/max'
 import { api, errMsg, isApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { EmptyHint, MetaLine, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
+import { TaskRunPanel } from '../components/TaskRunPanel'
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
 import { useSseRefresh } from '../hooks/useSseRefresh'
@@ -82,6 +83,15 @@ export default function TaskDetail() {
     { refreshDeps: [taskId], errorFallback: '' },
   )
   const stages = stagesRes?.stages ?? []
+
+  // 执行观测面 best-effort（V12 观测工作台）：失败静默，不阻塞详情页。
+  const { data: runInfo } = useApi(
+    async () => {
+      if (invalidId) return null
+      return api.getTaskRun(taskId!)
+    },
+    { refreshDeps: [taskId], errorFallback: '' },
+  )
 
   // 同 PR 更晚任务（仅 stale 时拉取）：过期结果的「接管者」，支撑「查看最新审查」。
   const { data: latestTask } = useApi(
@@ -442,6 +452,8 @@ export default function TaskDetail() {
           </MetaLine>
         </Panel>
       )}
+
+      {runInfo ? <TaskRunPanel info={runInfo} /> : null}
 
       <Panel
         className="section"

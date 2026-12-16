@@ -155,6 +155,25 @@ export default function ContextPanel({
                           任务详情
                         </Button>
                       )}
+                      {ctx.taskId && (
+                        <Button
+                          size="small"
+                          type="link"
+                          icon={<ExportOutlined />}
+                          onClick={() =>
+                            nav(
+                              '/repos/map?' +
+                                new URLSearchParams({
+                                  platform: target.platform,
+                                  owner: target.owner,
+                                  repo: target.repo,
+                                }).toString(),
+                            )
+                          }
+                        >
+                          仓库代码地图
+                        </Button>
+                      )}
                     </Space>
                   </Space>
                 ) : (

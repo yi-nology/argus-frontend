@@ -1501,3 +1501,206 @@ body {
     transform: none;
   }
 }
+
+/* ---- 影响面交互图（#23：@xyflow/react + dagre） ---- */
+.impact-graph-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.impact-graph-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.impact-graph-body {
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+}
+.impact-flow {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.impact-flow .react-flow {
+  color-scheme: light;
+  --xy-background-color: var(--color-surface);
+  --xy-edge-stroke-default: var(--color-border);
+  --xy-edge-stroke-width-default: 1.5;
+  --xy-edge-stroke-selected-default: var(--color-accent);
+  --xy-node-background-color-default: var(--color-surface);
+  --xy-node-color-default: var(--color-text);
+  --xy-node-border-default: 1px solid var(--color-border);
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-surface-subtle);
+  --xy-controls-button-color: var(--color-text);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-handle-background-color: var(--color-text-muted);
+  --xy-handle-border-color: var(--color-surface);
+  --xy-attribution-background-color: var(--color-surface-subtle);
+}
+:root[data-theme='dark'] .impact-flow .react-flow {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .impact-flow .react-flow {
+    color-scheme: dark;
+  }
+}
+.impact-flow .react-flow__node-impact {
+  background: transparent;
+  border: none;
+  padding: 0;
+  width: 228px;
+}
+.impact-node {
+  box-sizing: border-box;
+  width: 228px;
+  min-height: 78px;
+  padding: 8px 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.impact-node.is-changed {
+  border-color: var(--color-attention);
+  border-width: 2px;
+}
+.impact-flow-node.is-selected .impact-node {
+  border-color: var(--color-accent);
+  border-width: 2px;
+  background: var(--color-accent-subtle);
+}
+.impact-flow-node.is-neighbor .impact-node {
+  border-color: var(--color-accent);
+}
+.impact-flow-node.is-dim .impact-node {
+  border-color: var(--color-border-muted);
+  background: var(--color-surface-muted);
+}
+.impact-node-top {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.impact-node-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.impact-node-sub {
+  font-size: 12px;
+  color: var(--color-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.impact-handle {
+  width: 6px;
+  height: 6px;
+}
+.impact-flow .react-flow__edge path {
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+}
+.impact-flow .react-flow__edge.is-dashed path {
+  stroke-dasharray: 5 4;
+}
+.impact-flow .react-flow__edge.is-active path {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+.impact-flow .react-flow__edge.is-dim path {
+  stroke: var(--color-border-muted);
+}
+.impact-flow .react-flow__edge-text {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+}
+.impact-flow .react-flow__edge-textbg {
+  fill: var(--color-surface);
+}
+.impact-side {
+  flex: 0 0 320px;
+  width: 320px;
+  height: 100%;
+  overflow: auto;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.impact-side-inner {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.impact-side-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.impact-detail-block {
+  border-top: 1px solid var(--color-border-muted);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.impact-fd,
+.impact-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.impact-reasons {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.impact-neighbor-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 6px;
+  cursor: pointer;
+  color: var(--color-text);
+}
+.impact-neighbor-btn:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface-subtle);
+}
+.impact-neighbor-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+@media (max-width: 900px) {
+  .impact-graph-body {
+    flex-direction: column;
+  }
+  .impact-side {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    max-height: 260px;
+  }
+}

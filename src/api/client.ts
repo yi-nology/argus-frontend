@@ -3,6 +3,8 @@
  * 信封 {code,data,message,trace_id}；Bearer 会话/静态 token。
  */
 
+import type { ImpactSnapshot } from './impact'
+
 const API_BASE = (
   typeof __ARGUS_API_BASE__ !== 'undefined' && __ARGUS_API_BASE__ ? __ARGUS_API_BASE__ : '/api'
 ).replace(/\/$/, '')
@@ -908,6 +910,28 @@ async function request<T>(
   return json as T
 }
 
+/** 拉取附件（Bearer 鉴权，令牌不进 URL），文件名优先取 Content-Disposition。 */
+async function fetchAttachment(
+  path: string,
+  query: Record<string, string | undefined>,
+  fallbackName: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const url = new URL(API_BASE + path, window.location.origin)
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
+  }
+  const headers: Record<string, string> = {}
+  const tok = getToken()
+  if (tok) headers.Authorization = `Bearer ${tok}`
+  const res = await fetch(url.toString(), { method: 'GET', headers })
+  if (!res.ok) {
+    throw new ApiError(res.status, res.status, `导出失败（HTTP ${res.status}）`)
+  }
+  const cd = res.headers.get('Content-Disposition') || ''
+  const m = cd.match(/filename="([^"]+)"/)
+  return { blob: await res.blob(), filename: m ? m[1] : fallbackName }
+}
+
 export const api = {
   login: (username: string, password: string) =>
     request<LoginRes>('/auth/login', { method: 'POST', body: { username, password } }),
@@ -1015,6 +1039,31 @@ export const api = {
     }>(`/tasks/${encodeURIComponent(id)}/stages`),
   /** 统一执行观测读面（V12 观测工作台）：Run/Attempt/用量/冻结计划画像。 */
   getTaskRun: (id: string) => request<TaskRunInfo>(`/tasks/${encodeURIComponent(id)}/run`),
+  /** 任务影响面数据面（#23/#230）：GET /tasks/:id/impact?format=json。 */
+  getTaskImpact: (id: string) =>
+    request<ImpactSnapshot>(`/tasks/${encodeURIComponent(id)}/impact`, {
+      query: { format: 'json' },
+    }),
+  /** 任务影响面 Archify Architecture IR 下载（#230 导出面，Bearer 拉取 Blob）。 */
+  exportTaskImpactIR: (id: string) =>
+    fetchAttachment(
+      `/tasks/${encodeURIComponent(id)}/impact`,
+      { format: 'archify' },
+      'argus-impact.architecture.json',
+    ),
+  /** 仓库代码地图数据面（#23/#230）：GET /repos/map?format=json（克隆+扫描较慢）。 */
+  getRepoMap: (q: { platform?: string; owner: string; repo: string }) =>
+    request<ImpactSnapshot>('/repos/map', {
+      query: { platform: q.platform, owner: q.owner, repo: q.repo, format: 'json' },
+      timeoutMs: 120000,
+    }),
+  /** 仓库代码地图 Archify Architecture IR 下载（#23/#230）。 */
+  exportRepoMapIR: (q: { platform?: string; owner: string; repo: string }) =>
+    fetchAttachment(
+      '/repos/map',
+      { platform: q.platform, owner: q.owner, repo: q.repo, format: 'archify' },
+      'argus-repo-map.architecture.json',
+    ),
   createTask: (payload: {
     kind?: number
     platform: string

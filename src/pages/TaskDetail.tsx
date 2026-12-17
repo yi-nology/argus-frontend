@@ -15,6 +15,7 @@ import { useNavigate, useParams } from '@umijs/max'
 import { api, errMsg, isApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { EmptyHint, MetaLine, Panel, StatusDot, VerdictBadge } from '../components/Widgets'
+import { ImpactViewFrame } from '../components/ImpactViewFrame'
 import { TaskRunPanel } from '../components/TaskRunPanel'
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
@@ -454,6 +455,8 @@ export default function TaskDetail() {
       )}
 
       {runInfo ? <TaskRunPanel info={runInfo} /> : null}
+
+      {task.id ? <ImpactViewFrame taskId={task.id} prLabel={pr} /> : null}
 
       <Panel
         className="section"

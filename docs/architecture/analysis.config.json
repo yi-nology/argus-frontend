@@ -1,0 +1,10 @@
+{
+  "exclude": [
+    "dist/**",
+    "coverage/**",
+    "src/.umi/**",
+    "src/.umi-production/**",
+    "**/*.test.ts",
+    "**/*.test.tsx"
+  ]
+}

@@ -2,7 +2,14 @@
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { TaskRunPanel, runHarnessLine, runUsageLine } from './TaskRunPanel'
+import { App } from 'antd'
+import {
+  buildArchifyWaterfallIR,
+  buildWaterfallRows,
+  runHarnessLine,
+  runUsageLine,
+  TaskRunPanel,
+} from './TaskRunPanel'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -45,24 +52,59 @@ describe('runHarnessLine', () => {
   })
 })
 
+describe('buildArchifyWaterfallIR', () => {
+  it('returns null when no workflow steps and generates valid Archify Waterfall IR', () => {
+    expect(buildArchifyWaterfallIR({})).toBeNull()
+    const steps = [
+      { ID: 'sec', Bot: 'security-bot', Status: 'completed', DurationMS: 1200, Findings: 1 },
+      { ID: 'corr', Bot: 'correctness-bot', Status: 'failed', DurationMS: 800, CostUSD: 0.01 },
+    ]
+    const rows = buildWaterfallRows(steps)
+    expect(rows).toHaveLength(2)
+    const ir = buildArchifyWaterfallIR({
+      task_id: 't-1',
+      workflow_run: { Slug: 'wf-v13', Version: 1, Steps: steps },
+    }) as Record<string, unknown>
+    expect(ir.diagram_type).toBe('waterfall')
+    expect(Array.isArray(ir.spans)).toBe(true)
+    expect((ir.spans as unknown[]).length).toBe(2)
+  })
+})
+
 // V12 观测工作台：任务详情「执行观测」面板把 /tasks/:id/run 呈现出来——
 // attempt/trace/用量/工作流画像缺一不炸，全缺字段显示 —。
 describe('TaskRunPanel render', () => {
-  it('renders identity, usage and workflow summary', async () => {
+  it('renders identity, usage, workflow summary and step waterfall', async () => {
     const el = document.createElement('div')
     document.body.appendChild(el)
     const root = createRoot(el)
     await act(async () => {
       root.render(
-        <TaskRunPanel
-          info={{
-            attempt_id: 'a-2',
-            attempts: ['a-1', 'a-2'],
-            trace_id: 'tr-9',
-            usage: { calls: 3, input: 1200, output: 400, cost_usd: 0.0042 },
-            workflow_summary: 'workflow:wf-deep@v2（2 步：base=go@v1/completed）',
-          }}
-        />,
+        <App>
+          <TaskRunPanel
+            info={{
+              task_id: 't-1',
+              attempt_id: 'a-2',
+              attempts: ['a-1', 'a-2'],
+              trace_id: 'tr-9',
+              usage: { calls: 3, input: 1200, output: 400, cost_usd: 0.0042 },
+              workflow_summary: 'workflow:wf-deep@v2（2 步：base=go@v1/completed）',
+              workflow_run: {
+                Slug: 'wf-deep',
+                Version: 2,
+                Steps: [
+                  {
+                    ID: 'base',
+                    Bot: 'base-bot',
+                    Status: 'completed',
+                    DurationMS: 950,
+                    Findings: 2,
+                  },
+                ],
+              },
+            }}
+          />
+        </App>,
       )
     })
     const text = el.textContent || ''
@@ -72,6 +114,8 @@ describe('TaskRunPanel render', () => {
     expect(text).toContain('tr-9')
     expect(text).toContain('≈ $0.0042')
     expect(text).toContain('workflow:wf-deep@v2')
+    expect(text).toContain('工作流步骤瀑布')
+    expect(text).toContain('base')
     await act(async () => root.unmount())
     el.remove()
   })
@@ -81,7 +125,11 @@ describe('TaskRunPanel render', () => {
     document.body.appendChild(el)
     const root = createRoot(el)
     await act(async () => {
-      root.render(<TaskRunPanel info={{}} />)
+      root.render(
+        <App>
+          <TaskRunPanel info={{}} />
+        </App>,
+      )
     })
     const text = el.textContent || ''
     expect(text).toContain('执行观测')

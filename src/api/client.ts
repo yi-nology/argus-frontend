@@ -3,7 +3,7 @@
  * 信封 {code,data,message,trace_id}；Bearer 会话/静态 token。
  */
 
-const API_BASE = (
+export const API_BASE = (
   typeof __ARGUS_API_BASE__ !== 'undefined' && __ARGUS_API_BASE__ ? __ARGUS_API_BASE__ : '/api'
 ).replace(/\/$/, '')
 
@@ -72,6 +72,26 @@ export interface HarnessUsageReported {
   external_session?: string
 }
 
+export interface WorkflowStepRun {
+  ID?: string
+  Bot?: string
+  Version?: number
+  Mode?: string
+  Status?: string
+  Findings?: number
+  DurationMS?: number
+  Delegated?: boolean
+  TokensUsed?: number
+  CostUSD?: number
+  Note?: string
+}
+
+export interface WorkflowRunSummary {
+  Slug?: string
+  Version?: number
+  Steps?: WorkflowStepRun[]
+}
+
 /**
  * 统一执行观测读面（GET /tasks/:id/run；V12 观测工作台）：Run/Attempt 身份、
  * 用量账本聚合、冻结计划与工作流/委派画像。best-effort 消费方按可选字段渲染。
@@ -99,6 +119,8 @@ export interface TaskRunInfo {
   workflow_slug?: string
   workflow_version?: string
   workflow_summary?: string
+  /** V13 工作流逐步骤执行摘要（瀑布图/DAG 观测）。 */
+  workflow_run?: WorkflowRunSummary
   delegated_mode?: string
   harness_usage?: HarnessUsageReported
   harness_profile?: string
@@ -1015,6 +1037,11 @@ export const api = {
     }>(`/tasks/${encodeURIComponent(id)}/stages`),
   /** 统一执行观测读面（V12 观测工作台）：Run/Attempt/用量/冻结计划画像。 */
   getTaskRun: (id: string) => request<TaskRunInfo>(`/tasks/${encodeURIComponent(id)}/run`),
+  /** 影响面 Archify JSON IR 导出（#230）。 */
+  getTaskImpactIR: (id: string) =>
+    request<Record<string, unknown>>(`/tasks/${encodeURIComponent(id)}/impact`, {
+      query: { format: 'ir' },
+    }),
   createTask: (payload: {
     kind?: number
     platform: string

@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Argus Frontend Architecture",
+    "subtitle": "Umi 4 + React 19 + Ant Design 6 + Ant Design X review workbench",
+    "locale": "zh-CN",
+    "output": "argus-frontend-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "app-router",
+      "type": "frontend",
+      "label": "Umi 4 Routes & AppLayout",
+      "sublabel": "Semantic Nav / AuthGuard / ThemeProvider / DeepLink",
+      "tag": "Shell Layer"
+    },
+    {
+      "id": "workbench-pages",
+      "type": "frontend",
+      "label": "Review & Ops Pages",
+      "sublabel": "Dashboard / Tasks / TaskDetail / Merges / Approvals / RepoSettings",
+      "tag": "Domain Pages"
+    },
+    {
+      "id": "assistant-workbench",
+      "type": "frontend",
+      "label": "Assistant Workbench",
+      "sublabel": "3-Column PRList / Streaming ChatPanel / ContextPanel",
+      "tag": "Ant Design X"
+    },
+    {
+      "id": "admin-studio",
+      "type": "frontend",
+      "label": "Governance Studio",
+      "sublabel": "Bots / Workflows / Profiles / Policies / Quality / System",
+      "tag": "Config Control"
+    },
+    {
+      "id": "shared-components",
+      "type": "backend",
+      "label": "Shared Components & Hooks",
+      "sublabel": "ReportMarkdown / TaskRunPanel / RepoPicker / useApi / useSseRefresh",
+      "tag": "Reusable UI"
+    },
+    {
+      "id": "api-client",
+      "type": "security",
+      "label": "API Client & AuthContext",
+      "sublabel": "Typed Fetch / Bearer Projection / 403 Boundary / Stream Bridge",
+      "tag": "Single Transport"
+    },
+    {
+      "id": "argus-backend",
+      "type": "backend",
+      "label": "argus-service (/api)",
+      "sublabel": "REST API / SSE Stream / Impact & Archify HTML Proxy",
+      "tag": ":8899"
+    }
+  ],
+  "connections": [
+    { "id": "shell-to-pages", "from": "app-router", "to": "workbench-pages", "label": "Route" },
+    { "id": "shell-to-assistant", "from": "app-router", "to": "assistant-workbench", "label": "Route", "variant": "emphasis" },
+    { "id": "shell-to-admin", "from": "app-router", "to": "admin-studio", "label": "Route" },
+    { "id": "pages-to-shared", "from": "workbench-pages", "to": "shared-components", "label": "Compose" },
+    { "id": "assistant-to-shared", "from": "assistant-workbench", "to": "shared-components", "label": "Compose" },
+    { "id": "pages-to-api", "from": "workbench-pages", "to": "api-client", "label": "Query / Mutate" },
+    { "id": "assistant-to-api", "from": "assistant-workbench", "to": "api-client", "label": "SSE Ask" },
+    { "id": "admin-to-api", "from": "admin-studio", "to": "api-client", "label": "Manage" },
+    { "id": "api-to-backend", "from": "api-client", "to": "argus-backend", "label": "HTTP / SSE", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Zero-Menu Semantic Shell",
+      "items": [
+        "Sidebar uses semantic ul/li/Link + design tokens without antd Menu overhead",
+        "Responsive drawers below 1200px (context) and 768px (navigation)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Single Source Transport",
+      "items": [
+        "All pages communicate through src/api/client.ts + AuthContext",
+        "Server-side RBAC projection drives UI disabled states"
+      ]
+    }
+  ]
+}

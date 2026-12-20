@@ -152,7 +152,9 @@ export default function Invites() {
     },
   )
 
-  const acceptUrl = result ? `${window.location.origin}/accept-invite?token=${result.token}` : ''
+  const acceptUrl = result
+    ? `${window.location.origin}/accept-invite?token=${encodeURIComponent(result.token)}`
+    : ''
 
   const copy = async (text: string) => {
     const ok = await copyToClipboard(text)

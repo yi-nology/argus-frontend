@@ -3,28 +3,13 @@ import { Alert, App, Button, Divider, Form, Input, Typography } from 'antd'
 import { LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate, useSearchParams } from '@umijs/max'
 import { useAuth } from '../auth/AuthContext'
+import { safeRedirectTarget } from '../auth/safeRedirect'
 import { api, errMsg } from '../api/client'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 
 /** 居中登录卡宽度（与 AcceptInvite 同节奏）。 */
 const CARD_MAX_W = 400
-
-function safeRedirectTarget(state: unknown, fromQuery?: string | null): string {
-  const candidates = [fromQuery, (state as { from?: unknown } | null)?.from]
-  for (const from of candidates) {
-    if (
-      typeof from === 'string' &&
-      from.startsWith('/') &&
-      !from.startsWith('//') &&
-      !from.startsWith('/login') &&
-      !from.startsWith('/accept-invite')
-    ) {
-      return from
-    }
-  }
-  return '/dashboard'
-}
 
 export default function Login() {
   const { login, loginWithSSOCode } = useAuth()
@@ -159,7 +144,9 @@ export default function Login() {
             type="link"
             block
             style={{ marginTop: t.space.sm }}
-            onClick={() => nav('/accept-invite' + (invite ? `?token=${invite}` : ''))}
+            onClick={() =>
+              nav('/accept-invite' + (invite ? `?token=${encodeURIComponent(invite)}` : ''))
+            }
           >
             使用邀请链接注册
           </Button>

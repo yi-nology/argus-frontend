@@ -1,7 +1,7 @@
 /**
  * HarnessProfile 版本抽屉：发布历史 + 回滚（回滚=发布一条指向历史快照的新版本）。
  */
-import { App, Button, Drawer, Input, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Drawer, Input, Table, Tag, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import type { HarnessProfile, HarnessProfileVersion } from '../../api/client'
 import { api, errMsg } from '../../api/client'
@@ -23,14 +23,22 @@ export default function ProfileVersionsDrawer({
   const [busy, setBusy] = useState(0)
   const [rows, setRows] = useState<HarnessProfileVersion[]>([])
   const [loadedFor, setLoadedFor] = useState('')
+  const [loadingRows, setLoadingRows] = useState(false)
+  const [loadErr, setLoadErr] = useState('')
 
   const load = async (id: string) => {
+    setLoadingRows(true)
+    setLoadErr('')
     try {
       const res = await api.listHarnessProfileVersions(id, { limit: 50 })
       setRows(res.versions ?? [])
       setLoadedFor(id)
     } catch (e) {
-      message.error(errMsg(e, '读取版本历史失败'))
+      setRows([])
+      setLoadedFor(id)
+      setLoadErr(errMsg(e, '读取版本历史失败'))
+    } finally {
+      setLoadingRows(false)
     }
   }
 
@@ -74,10 +82,25 @@ export default function ProfileVersionsDrawer({
         回滚会把目标版本的快照发布为新版本；引用该 profile 的 Bot 在下次解析时按新版本生效
         （同任务重试由计划快照冻结）。
       </Typography.Paragraph>
+      {loadErr && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={loadErr}
+          action={
+            profile ? (
+              <Button size="small" onClick={() => void load(profile.id)}>
+                重试
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       <Table
         size="small"
         rowKey="id"
-        loading={open && loadedFor !== (profile?.id || '')}
+        loading={open && (loadingRows || loadedFor !== (profile?.id || ''))}
         dataSource={rows}
         pagination={false}
         columns={[

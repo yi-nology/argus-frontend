@@ -9,7 +9,7 @@
  * GET /console/platform-repos），勾选批量登记 tenant_repos（登记即独占），
  * 下拉随使用增长；登记后自动回填表单坐标。
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   App,
@@ -28,6 +28,7 @@ import {
   api,
   defaultPlatform,
   errMsg,
+  registerTenantCacheReset,
   selectablePlatforms,
   type ConsoleOptions,
   type PlatformRepoView,
@@ -50,6 +51,13 @@ const W_REPO = 200
 
 /** 模块级缓存：同一次页面会话只拉一次选项面。**失败不入缓存**（否则一次网络抖动就把下拉锁死到会话结束）。 */
 let optionsCache: Promise<ConsoleOptions> | null = null
+
+/** 退出/切换账号时清空跨租户控制台选项缓存。 */
+export function clearConsoleOptionsCache(): void {
+  optionsCache = null
+}
+
+registerTenantCacheReset(clearConsoleOptionsCache)
 
 export function loadConsoleOptions(refresh = false): Promise<ConsoleOptions> {
   if (!optionsCache || refresh) {
@@ -164,47 +172,57 @@ export default function RepoPicker({
 
   // ---- v9.3.0 平台仓库发现 ----
   const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [discoverPlatform, setDiscoverPlatform] = useState('')
   const [discoverLoading, setDiscoverLoading] = useState(false)
   const [discoverRows, setDiscoverRows] = useState<PlatformRepoView[]>([])
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([])
   const [registering, setRegistering] = useState(false)
   const [keyword, setKeyword] = useState('')
+  const discoverGenRef = useRef(0)
 
   const registeredSet = useMemo(() => {
     const set = new Set<string>()
+    const plat = discoverPlatform || value.platform
     for (const r of repos) {
-      if (r.platform === value.platform) set.add(`${r.owner}/${r.repo}`.toLowerCase())
+      if (r.platform === plat) set.add(`${r.owner}/${r.repo}`.toLowerCase())
     }
     return set
-  }, [repos, value.platform])
+  }, [repos, discoverPlatform, value.platform])
 
   const openDiscover = async () => {
     if (!value.platform) {
       message.warning('请先选择平台')
       return
     }
+    const requestedPlatform = value.platform
+    const gen = ++discoverGenRef.current
     setDiscoverOpen(true)
+    setDiscoverPlatform(requestedPlatform)
     setDiscoverLoading(true)
+    setDiscoverRows([])
     setSelectedKeys([])
     setKeyword('')
     try {
-      const res = await api.platformRepos(value.platform)
+      const res = await api.platformRepos(requestedPlatform)
+      if (discoverGenRef.current !== gen || valueRef.current.platform !== requestedPlatform) return
       setDiscoverRows(res.repos ?? [])
     } catch (e) {
+      if (discoverGenRef.current !== gen) return
       message.error(errMsg(e, '拉取失败'))
       setDiscoverOpen(false)
     } finally {
-      setDiscoverLoading(false)
+      if (discoverGenRef.current === gen) setDiscoverLoading(false)
     }
   }
 
   const registerSelected = async () => {
-    if (!value.platform || selectedKeys.length === 0) return
+    const targetPlatform = discoverPlatform || value.platform
+    if (!targetPlatform || selectedKeys.length === 0) return
     setRegistering(true)
     const picked = discoverRows.filter((r) => selectedKeys.includes(`${r.owner}/${r.repo}`))
     try {
       const res = await api.registerPlatformRepos({
-        platform: value.platform,
+        platform: targetPlatform,
         repos: picked.map((r) => ({ owner: r.owner, repo: r.repo })),
       })
       message.success(`已登记 ${res.registered} 个仓库`)
@@ -214,7 +232,7 @@ export default function RepoPicker({
       setOpts(fresh)
       const first = picked[0]
       if (first)
-        changeRef.current({ platform: value.platform, owner: first.owner, repo: first.repo })
+        changeRef.current({ platform: targetPlatform, owner: first.owner, repo: first.repo })
     } catch (e) {
       message.error(errMsg(e, '登记失败'))
     } finally {
@@ -276,7 +294,7 @@ export default function RepoPicker({
       )}
 
       <Modal
-        title={`从 ${platformLabel(value.platform)} 拉取可访问仓库`}
+        title={`从 ${platformLabel(discoverPlatform || value.platform)} 拉取可访问仓库`}
         open={discoverOpen}
         onCancel={() => setDiscoverOpen(false)}
         width={720}

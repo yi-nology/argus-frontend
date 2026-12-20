@@ -807,8 +807,14 @@ export function getToken(): string {
   return localStorage.getItem(TOKEN_KEY) || ''
 }
 export function setToken(tok: string): void {
-  if (tok) localStorage.setItem(TOKEN_KEY, tok)
-  else localStorage.removeItem(TOKEN_KEY)
+  if (tok) {
+    localStorage.setItem(TOKEN_KEY, tok)
+  } else {
+    localStorage.removeItem(TOKEN_KEY)
+    // 退出/401 时重置 SSE 游标并断开旧连接，避免同标签页换账号登录后携带旧租户 Last-Event-ID。
+    sseLastEventId = ''
+    stopSharedSSE()
+  }
 }
 export function getCachedUser(): Me | null {
   try {
@@ -820,6 +826,24 @@ export function getCachedUser(): Me | null {
 export function setCachedUser(u: Me | null): void {
   if (u) localStorage.setItem(USER_KEY, JSON.stringify(u))
   else localStorage.removeItem(USER_KEY)
+}
+
+const tenantCacheResets = new Set<() => void>()
+
+/** 注册租户级内存缓存清理回调（供 RepoPicker/PRPicker 等模块级缓存接入，避免 AuthContext 反向导入成环）。 */
+export function registerTenantCacheReset(fn: () => void): void {
+  tenantCacheResets.add(fn)
+}
+
+/** 退出/401/切换账号时清空所有已注册的租户级内存缓存。 */
+export function resetTenantCaches(): void {
+  for (const fn of tenantCacheResets) {
+    try {
+      fn()
+    } catch {
+      /* 单个缓存清理异常不影响其余缓存 */
+    }
+  }
 }
 
 const unauthorizedListeners = new Set<() => void>()
@@ -1004,7 +1028,7 @@ async function request<T>(
   return parseApiEnvelope<T>(res, text, path)
 }
 
-/** 拉取附件（Bearer 鉴权，令牌不进 URL），文件名优先取 Content-Disposition。 */
+/** 拉取附件（Bearer 鉴权，令牌不进 URL），带超时与统一 401/traceId 错误解析。 */
 async function fetchAttachment(
   path: string,
   query: Record<string, string | undefined>,
@@ -1017,13 +1041,28 @@ async function fetchAttachment(
   const headers: Record<string, string> = {}
   const tok = getToken()
   if (tok) headers.Authorization = `Bearer ${tok}`
-  const res = await fetch(url.toString(), { method: 'GET', headers })
-  if (!res.ok) {
-    throw new ApiError(res.status, res.status, `导出失败（HTTP ${res.status}）`)
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 120_000)
+  try {
+    const res = await fetch(url.toString(), { method: 'GET', headers, signal: ctrl.signal })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      const json = parseJsonSafe(text)
+      const payloadObj = json as ApiEnvelopeLike | null
+      const msg =
+        extractApiErrorMessage(json, payloadObj, res.status) || `导出失败（HTTP ${res.status}）`
+      const traceId = payloadObj?.trace_id || res.headers.get('X-Trace-Id') || undefined
+      if (res.status === 401 && tok) {
+        notifyUnauthorized()
+      }
+      throw new ApiError(res.status, payloadObj?.code, msg, traceId)
+    }
+    const cd = res.headers.get('Content-Disposition') || ''
+    const m = cd.match(/filename="([^"]+)"/)
+    return { blob: await res.blob(), filename: m ? m[1] : fallbackName }
+  } finally {
+    clearTimeout(timer)
   }
-  const cd = res.headers.get('Content-Disposition') || ''
-  const m = cd.match(/filename="([^"]+)"/)
-  return { blob: await res.blob(), filename: m ? m[1] : fallbackName }
 }
 
 export const api = {
@@ -1224,29 +1263,24 @@ export const api = {
     limit?: number
   }) => request<AuditListRes>('/console/audits', { query }),
   /** 合规审计日志导出（携带 Bearer 鉴权拉取文件 Blob，避免把令牌拼进 URL）。 */
-  exportAuditsBlob: async (query: {
+  exportAuditsBlob: (query: {
     format: 'csv' | 'json'
     action?: string
     keyword?: string
     since?: number
     until?: number
-  }): Promise<{ blob: Blob; filename: string }> => {
-    const url = new URL(API_BASE + '/console/audits/export', window.location.origin)
-    for (const [k, v] of Object.entries(query)) {
-      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
-    }
-    const headers: Record<string, string> = {}
-    const tok = getToken()
-    if (tok) headers.Authorization = `Bearer ${tok}`
-    const res = await fetch(url.toString(), { method: 'GET', headers })
-    if (!res.ok) {
-      throw new ApiError(res.status, res.status, `导出失败（HTTP ${res.status}）`)
-    }
-    const cd = res.headers.get('Content-Disposition') || ''
-    const m = cd.match(/filename="([^"]+)"/)
-    const filename = m ? m[1] : `argus-audit.${query.format}`
-    return { blob: await res.blob(), filename }
-  },
+  }): Promise<{ blob: Blob; filename: string }> =>
+    fetchAttachment(
+      '/console/audits/export',
+      {
+        format: query.format,
+        action: query.action,
+        keyword: query.keyword,
+        since: query.since != null ? String(query.since) : undefined,
+        until: query.until != null ? String(query.until) : undefined,
+      },
+      `argus-audit.${query.format}`,
+    ),
   /** 插件清单（可选仓库三元组；三参全传附 .reviewagents.yaml 生效视图）。 */
   listAgents: (query?: { platform?: string; owner?: string; repo?: string }) =>
     request<{ agents?: AgentManifest[]; repo_config?: RepoConfigView }>('/agents', {
@@ -1816,6 +1850,8 @@ export interface TenantPlatformMatrix {
  */
 const SSE_RETRY_INITIAL_MS = 1_000
 const SSE_RETRY_MAX_MS = 30_000
+// 空闲看门狗：静默断链（半开 TCP/NAT 超时）会令 reader.read() 永久挂起，超时后主动中止并退避重连。
+const SSE_IDLE_TIMEOUT_MS = 120_000
 
 const sseListeners = new Set<(e: TaskEvent) => void>()
 let sseCtrl: AbortController | null = null
@@ -1870,6 +1906,7 @@ export function createSseParser(onFrame: (frame: { id?: string; data: string }) 
 async function consumeSseStream(
   body: ReadableStream<Uint8Array>,
   onFrame: (frame: { id?: string; data: string }) => void,
+  onActivity?: () => void,
 ): Promise<void> {
   const reader = body.getReader()
   const dec = new TextDecoder()
@@ -1878,6 +1915,7 @@ async function consumeSseStream(
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
+      onActivity?.()
       if (value?.length) parser.push(dec.decode(value, { stream: true }))
     }
     parser.push(dec.decode())
@@ -1908,6 +1946,15 @@ function startSharedSSE(): void {
     while (sseActive && !ctrl.signal.aborted && sseListeners.size > 0) {
       const tok = getToken()
       if (!tok) break
+      const connCtrl = new AbortController()
+      const onParentAbort = () => connCtrl.abort()
+      ctrl.signal.addEventListener('abort', onParentAbort, { once: true })
+      let idleTimer: ReturnType<typeof setTimeout> | undefined
+      const armIdle = () => {
+        if (idleTimer) clearTimeout(idleTimer)
+        idleTimer = setTimeout(() => connCtrl.abort(), SSE_IDLE_TIMEOUT_MS)
+      }
+      armIdle()
       try {
         const res = await fetch(`${API_BASE}/events`, {
           headers: {
@@ -1915,19 +1962,26 @@ function startSharedSSE(): void {
             Authorization: `Bearer ${tok}`,
             ...(sseLastEventId ? { 'Last-Event-ID': sseLastEventId } : {}),
           },
-          signal: ctrl.signal,
+          signal: connCtrl.signal,
         })
         if (res.status === 401) {
           notifyUnauthorized()
           break
         }
         if (!res.ok || !res.body) throw new Error(`events ${res.status}`)
-        await consumeSseStream(res.body, (frame) => {
-          retryMs = SSE_RETRY_INITIAL_MS
-          dispatchSseTaskEvent(frame)
-        })
+        await consumeSseStream(
+          res.body,
+          (frame) => {
+            retryMs = SSE_RETRY_INITIAL_MS
+            dispatchSseTaskEvent(frame)
+          },
+          armIdle,
+        )
       } catch {
-        /* abort / 网络中断：下方判断是否继续退避重连 */
+        /* abort / 空闲超时 / 网络中断：下方判断是否继续退避重连 */
+      } finally {
+        if (idleTimer) clearTimeout(idleTimer)
+        ctrl.signal.removeEventListener('abort', onParentAbort)
       }
       if (!sseActive || ctrl.signal.aborted || sseListeners.size === 0) break
       await new Promise((resolve) => setTimeout(resolve, retryMs))
@@ -2029,6 +2083,7 @@ async function streamAsk(
   },
 ): Promise<void> {
   const headers = buildApiHeaders(true, 'text/event-stream')
+  const tok = getToken()
   const res = await fetch(`${API_BASE}/ask/stream`, {
     method: 'POST',
     headers,
@@ -2044,7 +2099,11 @@ async function streamAsk(
     const rawFallback = text.trim()
     const finalMsg =
       msg || (rawFallback && !rawFallback.startsWith('<') ? rawFallback : `HTTP ${res.status}`)
-    throw new ApiError(res.status, payloadObj?.code, finalMsg)
+    const traceId = payloadObj?.trace_id || res.headers.get('X-Trace-Id') || undefined
+    if (res.status === 401 && tok) {
+      notifyUnauthorized()
+    }
+    throw new ApiError(res.status, payloadObj?.code, finalMsg, traceId)
   }
 
   await consumeSseStream(res.body, (frame) => {

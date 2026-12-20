@@ -2,7 +2,7 @@
  * ReviewPolicy 版本抽屉（#16 后半批次 3）：发布历史 + 回滚
  * （回滚=发布一条指向历史快照的新 head，历史不改写）。
  */
-import { App, Button, Drawer, Input, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Drawer, Input, Table, Tag, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import type { ReviewPolicy, ReviewPolicyVersion } from '../../api/client'
 import { api, errMsg } from '../../api/client'
@@ -24,14 +24,22 @@ export default function PolicyVersionsDrawer({
   const [busy, setBusy] = useState(0)
   const [rows, setRows] = useState<ReviewPolicyVersion[]>([])
   const [loadedFor, setLoadedFor] = useState('')
+  const [loadingRows, setLoadingRows] = useState(false)
+  const [loadErr, setLoadErr] = useState('')
 
   const load = async (id: string) => {
+    setLoadingRows(true)
+    setLoadErr('')
     try {
       const res = await api.listReviewPolicyVersions(id, { limit: 50 })
       setRows(res.items ?? [])
       setLoadedFor(id)
     } catch (e) {
-      message.error(errMsg(e, '读取版本历史失败'))
+      setRows([])
+      setLoadedFor(id)
+      setLoadErr(errMsg(e, '读取版本历史失败'))
+    } finally {
+      setLoadingRows(false)
     }
   }
 
@@ -85,10 +93,25 @@ export default function PolicyVersionsDrawer({
         style={{ marginBottom: 12 }}
         allowClear
       />
+      {loadErr && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={loadErr}
+          action={
+            policy ? (
+              <Button size="small" onClick={() => void load(policy.id)}>
+                重试
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       <Table
         rowKey="id"
         size="small"
-        loading={loadedFor !== policy?.id}
+        loading={loadingRows || loadedFor !== policy?.id}
         dataSource={rows}
         columns={columns}
         pagination={false}

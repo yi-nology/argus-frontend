@@ -50,15 +50,23 @@ function BindingDrawer({
   const [form] = Form.useForm<{ platform: string; owner: string; repo: string }>()
   const [rows, setRows] = useState<ReviewPolicyBinding[]>([])
   const [loadedFor, setLoadedFor] = useState('')
+  const [loadingRows, setLoadingRows] = useState(false)
+  const [loadErr, setLoadErr] = useState('')
   const [busy, setBusy] = useState('')
 
   const load = async (id: string) => {
+    setLoadingRows(true)
+    setLoadErr('')
     try {
       const res = await api.listReviewPolicyBindings({ policy_id: id, limit: 100 })
       setRows(res.items ?? [])
       setLoadedFor(id)
     } catch (e) {
-      message.error(errMsg(e, '读取绑定失败'))
+      setRows([])
+      setLoadedFor(id)
+      setLoadErr(errMsg(e, '读取绑定失败'))
+    } finally {
+      setLoadingRows(false)
     }
   }
 
@@ -153,10 +161,25 @@ function BindingDrawer({
           绑定
         </Button>
       </Form>
+      {loadErr && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={loadErr}
+          action={
+            policy ? (
+              <Button size="small" onClick={() => void load(policy.id)}>
+                重试
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       <Table
         rowKey="id"
         size="small"
-        loading={loadedFor !== policy?.id}
+        loading={loadingRows || loadedFor !== policy?.id}
         dataSource={rows}
         columns={columns}
         pagination={false}

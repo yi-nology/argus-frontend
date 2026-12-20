@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import type { ImpactSnapshot } from '../../api/impact'
 import ImpactGraph from './ImpactGraph'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 // jsdom 缺少 ResizeObserver / matchMedia，@xyflow/react 与 antd 均依赖。
 class ResizeObserverMock {
@@ -73,43 +76,84 @@ const sampleSnapshot: ImpactSnapshot = {
   ],
 }
 
+function mountImpactGraph(props: Parameters<typeof ImpactGraph>[0]) {
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  const root = createRoot(el)
+  return {
+    el,
+    root,
+    async render() {
+      await act(async () => {
+        root.render(<ImpactGraph {...props} />)
+      })
+    },
+    async unmount() {
+      await act(async () => root.unmount())
+      el.remove()
+    },
+  }
+}
+
 describe('ImpactGraph', () => {
-  it('默认显示影响面摘要，并支持点击节点查看详情与一跳邻居跳转', () => {
-    const { container } = render(<ImpactGraph snapshot={sampleSnapshot} repoMode={false} />)
+  it('默认显示影响面摘要，并支持点击节点查看详情与一跳邻居跳转', async () => {
+    const h = mountImpactGraph({ snapshot: sampleSnapshot, repoMode: false })
+    await h.render()
+    try {
+      expect(h.el.textContent).toContain('影响面摘要')
+      expect(h.el.textContent).toContain('风险 high（82 分）')
+      expect(h.el.textContent).toContain('对外暴露面扩大')
+      expect(h.el.textContent).toContain('显示 2 / 2 节点 · 1 边')
 
-    expect(screen.getByText('影响面摘要')).toBeTruthy()
-    expect(screen.getByText(/风险 high（82 分）/)).toBeTruthy()
-    expect(screen.getByText('对外暴露面扩大')).toBeTruthy()
-    expect(screen.getByText(/显示 2 \/ 2 节点 · 1 边/)).toBeTruthy()
+      const coreNode = h.el.querySelector('[data-id="file:internal/core.go"]')
+      expect(coreNode).toBeTruthy()
+      await act(async () => {
+        coreNode!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
 
-    // 点击改动节点 core.go，验证函数 diff、审查意见与一跳邻居展示
-    const coreNode = container.querySelector('[data-id="file:internal/core.go"]')
-    expect(coreNode).toBeTruthy()
-    fireEvent.click(coreNode!)
+      expect(h.el.textContent).toContain('函数级变更（1）')
+      expect(h.el.textContent).toContain('审查意见（1）')
+      expect(h.el.textContent).toContain('一跳邻居（1）')
 
-    expect(screen.getByText('函数级变更（1）')).toBeTruthy()
-    expect(screen.getByText('审查意见（1）')).toBeTruthy()
-    expect(screen.getByText('一跳邻居（1）')).toBeTruthy()
+      const neighborBtn = h.el.querySelector<HTMLButtonElement>('.impact-neighbor-btn')
+      expect(neighborBtn).toBeTruthy()
+      await act(async () => {
+        neighborBtn!.click()
+      })
 
-    // 点击一跳邻居按钮跳转至 internal/api，验证包聚合详情展示
-    const neighborBtn = container.querySelector('.impact-neighbor-btn')
-    expect(neighborBtn).toBeTruthy()
-    fireEvent.click(neighborBtn!)
+      expect(h.el.textContent).toContain('包聚合')
+      expect(h.el.textContent).toContain('文件 4 · 测试 2 · 对外暴露 是')
 
-    expect(screen.getByText('包聚合')).toBeTruthy()
-    expect(screen.getByText(/文件 4 · 测试 2 · 对外暴露 是/)).toBeTruthy()
-
-    // 点击清除按钮回到摘要视图
-    fireEvent.click(screen.getByRole('button', { name: '清除' }))
-    expect(screen.getByText('影响面摘要')).toBeTruthy()
+      const clearBtn = Array.from(h.el.querySelectorAll('button')).find(
+        (b) => (b.textContent || '').trim() === '清除',
+      )
+      expect(clearBtn).toBeTruthy()
+      await act(async () => {
+        clearBtn!.click()
+      })
+      expect(h.el.textContent).toContain('影响面摘要')
+    } finally {
+      await h.unmount()
+    }
   })
 
-  it('仓库地图模式展示地图摘要，且搜索过滤实时更新节点统计', () => {
-    render(<ImpactGraph snapshot={sampleSnapshot} repoMode={true} />)
-
-    expect(screen.getByText('仓库代码地图')).toBeTruthy()
-    const input = screen.getByPlaceholderText('搜索节点（标签/路径）')
-    fireEvent.change(input, { target: { value: 'core.go' } })
-    expect(screen.getByText(/显示 1 \/ 2 节点 · 0 边/)).toBeTruthy()
+  it('仓库地图模式展示地图摘要，且搜索过滤实时更新节点统计', async () => {
+    const h = mountImpactGraph({ snapshot: sampleSnapshot, repoMode: true })
+    await h.render()
+    try {
+      expect(h.el.textContent).toContain('仓库代码地图')
+      const input = h.el.querySelector<HTMLInputElement>(
+        'input[placeholder="搜索节点（标签/路径）"]',
+      )
+      expect(input).toBeTruthy()
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      await act(async () => {
+        setter?.call(input!, 'core.go')
+        input!.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(h.el.textContent).toContain('显示 1 / 2 节点 · 0 边')
+    } finally {
+      await h.unmount()
+    }
   })
 })

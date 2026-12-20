@@ -171,22 +171,35 @@ export function rowTooltip(row: WaterfallRow): string {
   return parts.join(' · ')
 }
 
-/** 任务执行数据 → 瀑布图模型（绝对时间戳归一为相对轨迹起点）。 */
-export function buildWaterfall(info: TaskRunInfo): WaterfallModel {
-  const raw: RawRow[] = []
+function positiveMs(v?: number): number | undefined {
+  return v != null && v > 0 ? v : undefined
+}
 
+function formatUsageDetail(
+  input?: number,
+  output?: number,
+  cached?: number,
+  prefix?: string,
+): string | undefined {
+  const parts: string[] = []
+  if (prefix) parts.push(prefix)
+  if (input != null || output != null) {
+    parts.push('输入 ' + (input ?? 0) + ' → 输出 ' + (output ?? 0))
+  }
+  if (cached != null && cached > 0) parts.push('缓存 ' + cached)
+  return parts.length > 0 ? parts.join(' · ') : undefined
+}
+
+function collectStepRawRows(info: TaskRunInfo): RawRow[] {
+  const out: RawRow[] = []
   for (const step of info.workflow?.steps ?? []) {
     if (!step?.id) continue
-    const started = step.started_at_ms && step.started_at_ms > 0 ? step.started_at_ms : undefined
-    const ended = step.ended_at_ms && step.ended_at_ms > 0 ? step.ended_at_ms : undefined
+    const started = positiveMs(step.started_at_ms)
+    const ended = positiveMs(step.ended_at_ms)
     const dur =
-      step.duration_ms && step.duration_ms > 0
-        ? step.duration_ms
-        : started && ended && ended >= started
-          ? ended - started
-          : 0
+      positiveMs(step.duration_ms) ?? (started && ended && ended >= started ? ended - started : 0)
     const absStart = started ?? (ended && dur > 0 ? ended - dur : undefined)
-    raw.push({
+    out.push({
       id: 'step:' + step.id,
       kind: 'step',
       label: step.id,
@@ -201,18 +214,17 @@ export function buildWaterfall(info: TaskRunInfo): WaterfallModel {
       detail: step.note || undefined,
     })
   }
+  return out
+}
 
-  for (const span of info.attempt_spans ?? []) {
+function collectAttemptRawRows(spans: TaskRunInfo['attempt_spans']): RawRow[] {
+  const out: RawRow[] = []
+  for (const span of spans ?? []) {
     const id = span.attempt_id || ''
-    const started = span.started_at_ms && span.started_at_ms > 0 ? span.started_at_ms : undefined
-    const ended = span.ended_at_ms && span.ended_at_ms > 0 ? span.ended_at_ms : undefined
+    const started = positiveMs(span.started_at_ms)
+    const ended = positiveMs(span.ended_at_ms)
     const dur = started && ended && ended >= started ? ended - started : 0
-    const parts: string[] = []
-    if (span.input != null || span.output != null) {
-      parts.push('输入 ' + (span.input ?? 0) + ' → 输出 ' + (span.output ?? 0))
-    }
-    if (span.cached != null && span.cached > 0) parts.push('缓存 ' + span.cached)
-    raw.push({
+    out.push({
       id: 'attempt:' + (id || 'unknown'),
       kind: 'attempt',
       label: id || 'attempt',
@@ -222,89 +234,113 @@ export function buildWaterfall(info: TaskRunInfo): WaterfallModel {
       status: '',
       cost_usd: span.cost_usd,
       calls: span.calls,
-      detail: parts.length > 0 ? parts.join(' · ') : undefined,
+      detail: formatUsageDetail(span.input, span.output, span.cached),
     })
   }
+  return out
+}
 
-  for (let i = 0; i < (info.call_events ?? []).length; i++) {
-    const ev = info.call_events![i]
+function collectCallRawRows(events: TaskRunInfo['call_events']): RawRow[] {
+  const out: RawRow[] = []
+  const list = events ?? []
+  for (let i = 0; i < list.length; i++) {
+    const ev = list[i]
     if (!ev) continue
-    const at = ev.at_ms && ev.at_ms > 0 ? ev.at_ms : undefined
-    const label = ev.model || ev.provider || 'llm-call'
-    const parts: string[] = []
-    if (ev.provider) parts.push(ev.provider)
-    if (ev.input != null || ev.output != null) {
-      parts.push('输入 ' + (ev.input ?? 0) + ' → 输出 ' + (ev.output ?? 0))
-    }
-    if (ev.cached != null && ev.cached > 0) parts.push('缓存 ' + ev.cached)
-    raw.push({
+    const at = positiveMs(ev.at_ms)
+    out.push({
       id: 'call:' + i + ':' + (ev.attempt_id || '') + ':' + (at ?? ''),
       kind: 'call',
-      label,
+      label: ev.model || ev.provider || 'llm-call',
       abs_start: at,
       abs_end: at,
       duration_ms: 0,
       status: '',
       cost_usd: ev.cost_usd,
-      detail: parts.length > 0 ? parts.join(' · ') : undefined,
+      detail: formatUsageDetail(ev.input, ev.output, ev.cached, ev.provider || undefined),
     })
   }
+  return out
+}
 
+function findMinAbsStart(raw: RawRow[]): number {
   let origin = Number.POSITIVE_INFINITY
   for (const r of raw) {
     if (r.abs_start != null && r.abs_start < origin) origin = r.abs_start
   }
-  if (!Number.isFinite(origin)) origin = 0
+  return Number.isFinite(origin) ? origin : 0
+}
 
+function toWaterfallRow(
+  r: RawRow,
+  origin: number,
+  cursor: number,
+  maxEnd: number,
+): { row: WaterfallRow; nextCursor: number; end: number; synthetic: boolean } {
+  const dur = r.duration_ms > 0 ? r.duration_ms : 0
+  const hasAbs = r.abs_start != null
+  const start = hasAbs ? Math.max(0, r.abs_start! - origin) : Math.max(cursor, maxEnd)
+  const end = start + dur
+  const row: WaterfallRow = {
+    id: r.id,
+    kind: r.kind,
+    label: r.label,
+    start_ms: start,
+    duration_ms: dur,
+    end_ms: end,
+    status: r.status,
+  }
+  if (r.bot) row.bot = r.bot
+  if (r.cost_usd != null) row.cost_usd = r.cost_usd
+  if (r.tokens != null) row.tokens = r.tokens
+  if (r.calls != null) row.calls = r.calls
+  if (r.findings != null) row.findings = r.findings
+  if (r.detail) row.detail = r.detail
+  if (!hasAbs) row.synthetic = true
+  return { row, nextCursor: hasAbs ? cursor : end, end, synthetic: !hasAbs }
+}
+
+function countWaterfallKinds(rows: WaterfallRow[]): {
+  step: number
+  attempt: number
+  call: number
+} {
+  const counts = { step: 0, attempt: 0, call: 0 }
+  for (const r of rows) counts[r.kind]++
+  return counts
+}
+
+/** 任务执行数据 → 瀑布图模型（绝对时间戳归一为相对轨迹起点）。 */
+export function buildWaterfall(info: TaskRunInfo): WaterfallModel {
+  const raw: RawRow[] = [
+    ...collectStepRawRows(info),
+    ...collectAttemptRawRows(info.attempt_spans),
+    ...collectCallRawRows(info.call_events),
+  ]
+  const origin = findMinAbsStart(raw)
   const rows: WaterfallRow[] = []
   let cursor = 0
   let maxEnd = 0
   let synthetic = false
   for (const r of raw) {
-    const dur = r.duration_ms > 0 ? r.duration_ms : 0
-    let start: number
-    let isSyn = false
-    if (r.abs_start != null) {
-      start = Math.max(0, r.abs_start - origin)
-    } else {
-      start = Math.max(cursor, maxEnd)
-      isSyn = true
+    const norm = toWaterfallRow(r, origin, cursor, maxEnd)
+    rows.push(norm.row)
+    if (norm.synthetic) {
+      cursor = norm.nextCursor
       synthetic = true
     }
-    const end = start + dur
-    if (isSyn) cursor = end
-    if (end > maxEnd) maxEnd = end
-    const row: WaterfallRow = {
-      id: r.id,
-      kind: r.kind,
-      label: r.label,
-      start_ms: start,
-      duration_ms: dur,
-      end_ms: end,
-      status: r.status,
-    }
-    if (r.bot) row.bot = r.bot
-    if (r.cost_usd != null) row.cost_usd = r.cost_usd
-    if (r.tokens != null) row.tokens = r.tokens
-    if (r.calls != null) row.calls = r.calls
-    if (r.findings != null) row.findings = r.findings
-    if (r.detail) row.detail = r.detail
-    if (isSyn) row.synthetic = true
-    rows.push(row)
+    if (norm.end > maxEnd) maxEnd = norm.end
   }
 
-  const stepCount = rows.filter((r) => r.kind === 'step').length
-  const attemptCount = rows.filter((r) => r.kind === 'attempt').length
-  const callCount = rows.filter((r) => r.kind === 'call').length
+  const counts = countWaterfallKinds(rows)
   const model: WaterfallModel = {
     rows,
     total_ms: maxEnd,
     synthetic,
-    step_count: stepCount,
-    attempt_count: attemptCount,
-    call_count: callCount,
+    step_count: counts.step,
+    attempt_count: counts.attempt,
+    call_count: counts.call,
   }
-  if (info.call_events_total != null && info.call_events_total > callCount) {
+  if (info.call_events_total != null && info.call_events_total > counts.call) {
     model.calls_total = info.call_events_total
   }
   return model
@@ -336,56 +372,41 @@ export interface WorkflowDagModel {
   cols: number
 }
 
-/** 冻结计划 + 执行摘要 → 工作流 DAG（按 needs 最长路径分层，状态合并）。 */
-export function buildWorkflowDag(
-  plan: WorkflowPlan,
-  workflow?: WorkflowRunInfo | null,
-): WorkflowDagModel {
-  const runById = new Map<string, NonNullable<WorkflowRunInfo['steps']>[number]>()
-  for (const s of workflow?.steps ?? []) {
-    if (s?.id) runById.set(s.id, s)
-  }
-  interface Spec {
-    id: string
-    bot: string
-    needs: string[]
-    input_from: string[]
-    skipped: boolean
-  }
-  const specs: Spec[] = []
-  const known = new Set<string>()
-  for (const step of plan.steps) {
-    specs.push({
-      id: step.id,
-      bot: step.bot,
-      needs: step.needs,
-      input_from: step.input_from,
-      skipped: step.skipped,
-    })
-    known.add(step.id)
-  }
-  if (specs.length === 0) {
-    for (const s of workflow?.steps ?? []) {
-      if (!s?.id || known.has(s.id)) continue
-      specs.push({ id: s.id, bot: s.bot || '', needs: [], input_from: [], skipped: false })
-      known.add(s.id)
-    }
-  }
-  if (specs.length === 0) return { nodes: [], edges: [], cols: 0 }
+interface DagStepSpec {
+  id: string
+  bot: string
+  needs: string[]
+  input_from: string[]
+  skipped: boolean
+}
 
-  const specsById = new Map(specs.map((s) => [s.id, s] as const))
+type WorkflowStepRun = NonNullable<WorkflowRunInfo['steps']>[number]
+
+function collectDagSpecs(plan: WorkflowPlan, workflow?: WorkflowRunInfo | null): DagStepSpec[] {
+  const specs: DagStepSpec[] = plan.steps.map((step) => ({
+    id: step.id,
+    bot: step.bot,
+    needs: step.needs,
+    input_from: step.input_from,
+    skipped: step.skipped,
+  }))
+  if (specs.length > 0) return specs
+  for (const s of workflow?.steps ?? []) {
+    if (!s?.id) continue
+    specs.push({ id: s.id, bot: s.bot || '', needs: [], input_from: [], skipped: false })
+  }
+  return specs
+}
+
+function collectDagEdges(specs: DagStepSpec[], known: Set<string>): DagEdge[] {
   const edges: DagEdge[] = []
-  const edgeSeen = new Set<string>()
   const pairSeen = new Set<string>()
   const addEdge = (from: string, to: string, kind: DagEdge['kind']) => {
     if (from === to || !known.has(from) || !known.has(to)) return
     const pair = from + '\u0000' + to
     if (pairSeen.has(pair)) return // 同对节点同时有 needs/input_from 时以 needs 为准
-    const id = from + '->' + to + '|' + kind
-    if (edgeSeen.has(id)) return
     pairSeen.add(pair)
-    edgeSeen.add(id)
-    edges.push({ id, from, to, kind })
+    edges.push({ id: from + '->' + to + '|' + kind, from, to, kind })
   }
   for (const s of specs) {
     for (const n of s.needs) addEdge(n, s.id, 'needs')
@@ -393,7 +414,13 @@ export function buildWorkflowDag(
   for (const s of specs) {
     for (const n of s.input_from) addEdge(n, s.id, 'input_from')
   }
+  return edges
+}
 
+function computeDagRanks(
+  specs: DagStepSpec[],
+  specsById: Map<string, DagStepSpec>,
+): Map<string, number> {
   const rank = new Map<string, number>()
   const maxIter = specs.length + 1
   for (let iter = 0; iter < maxIter; iter++) {
@@ -401,8 +428,7 @@ export function buildWorkflowDag(
     for (const s of specs) {
       let r = 0
       for (const n of s.needs) {
-        const d = specsById.get(n)
-        if (!d) continue
+        if (!specsById.has(n)) continue
         r = Math.max(r, (rank.get(n) ?? 0) + 1)
       }
       r = Math.min(r, specs.length - 1)
@@ -413,19 +439,25 @@ export function buildWorkflowDag(
     }
     if (!changed) break
   }
+  return rank
+}
 
+function buildDagNodes(
+  specs: DagStepSpec[],
+  rank: Map<string, number>,
+  runById: Map<string, WorkflowStepRun>,
+): DagNode[] {
   const rowCount = new Map<number, number>()
-  const nodes: DagNode[] = specs.map((s) => {
+  return specs.map((s) => {
     const col = rank.get(s.id) ?? 0
     const row = rowCount.get(col) ?? 0
     rowCount.set(col, row + 1)
     const run = runById.get(s.id)
-    const status = run?.status || (s.skipped ? 'skipped' : 'pending')
     const node: DagNode = {
       id: s.id,
       label: s.id,
       bot: run?.bot || s.bot || '',
-      status,
+      status: run?.status || (s.skipped ? 'skipped' : 'pending'),
       col,
       row,
     }
@@ -435,6 +467,24 @@ export function buildWorkflowDag(
     if (run?.note) node.note = run.note
     return node
   })
+}
+
+/** 冻结计划 + 执行摘要 → 工作流 DAG（按 needs 最长路径分层，状态合并）。 */
+export function buildWorkflowDag(
+  plan: WorkflowPlan,
+  workflow?: WorkflowRunInfo | null,
+): WorkflowDagModel {
+  const runById = new Map<string, WorkflowStepRun>()
+  for (const s of workflow?.steps ?? []) {
+    if (s?.id) runById.set(s.id, s)
+  }
+  const specs = collectDagSpecs(plan, workflow)
+  if (specs.length === 0) return { nodes: [], edges: [], cols: 0 }
+  const known = new Set(specs.map((s) => s.id))
+  const specsById = new Map(specs.map((s) => [s.id, s] as const))
+  const edges = collectDagEdges(specs, known)
+  const rank = computeDagRanks(specs, specsById)
+  const nodes = buildDagNodes(specs, rank, runById)
   const cols = nodes.reduce((m, n) => Math.max(m, n.col + 1), 0)
   return { nodes, edges, cols }
 }

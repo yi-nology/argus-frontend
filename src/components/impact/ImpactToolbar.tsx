@@ -52,6 +52,7 @@ export function ImpactToolbar({
         allowClear
         prefix={<SearchOutlined />}
         placeholder="搜索节点（标签/路径）"
+        aria-label="搜索节点（标签/路径）"
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
         style={{ width: 200 }}

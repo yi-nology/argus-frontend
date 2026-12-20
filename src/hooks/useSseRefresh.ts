@@ -11,18 +11,24 @@ import { useLatestRef } from './async'
  */
 export function useSseRefresh(
   filter: (e: TaskEvent) => boolean,
-  onRefresh: () => void,
+  onRefresh: (ev?: TaskEvent) => void,
   waitMs = 800,
 ): void {
   const cbRef = useLatestRef({ filter, onRefresh })
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let lastEvent: TaskEvent | undefined
     const stop = subscribeEvents((e) => {
       const { filter: f, onRefresh: fire } = cbRef.current
       if (!f(e)) return
+      lastEvent = e
       if (timer) clearTimeout(timer)
-      timer = setTimeout(fire, waitMs)
+      timer = setTimeout(() => {
+        const ev = lastEvent
+        lastEvent = undefined
+        fire(ev)
+      }, waitMs)
     })
     return () => {
       stop()

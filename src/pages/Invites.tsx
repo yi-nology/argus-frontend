@@ -26,6 +26,7 @@ import {
 import { api, errMsg, type InviteRow, type MemberRow } from '../api/client'
 import { fmtTime } from '../constants/vocab'
 import { useAuth } from '../auth/AuthContext'
+import { copyToClipboard } from '../hooks/useClipboard'
 import { useApi } from '../hooks/useApi'
 import { Panel } from '../components/Widgets'
 import { t } from '../theme/tokens'
@@ -154,12 +155,9 @@ export default function Invites() {
   const acceptUrl = result ? `${window.location.origin}/accept-invite?token=${result.token}` : ''
 
   const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      message.success('已复制到剪贴板')
-    } catch {
-      message.warning('自动复制失败，请手动选中复制')
-    }
+    const ok = await copyToClipboard(text)
+    if (ok) message.success('已复制到剪贴板')
+    else message.warning('自动复制失败，请手动选中复制')
   }
 
   const handleToggleDisabled = async (row: MemberRow) => {

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Alert, App, Button, Space, Spin, Typography } from 'antd'
 import ReportMarkdown from '../components/ReportMarkdown'
 import { ArrowLeftOutlined, CopyOutlined } from '@ant-design/icons'
@@ -16,6 +17,7 @@ import {
 import { scopeQuery } from '../hooks/useDeepLink'
 import { useApi } from '../hooks/useApi'
 import { useSseRefresh } from '../hooks/useSseRefresh'
+import { copyToClipboard } from '../hooks/useClipboard'
 import { fmtTime, kindLabel, statusLabel } from '../constants/vocab'
 import { t } from '../theme/tokens'
 
@@ -24,10 +26,10 @@ function copyTextWithToast(
   message: { success: (content: string) => unknown; error: (content: string) => unknown },
   okText: string,
 ) {
-  void navigator.clipboard
-    ?.writeText(text)
-    .then(() => message.success(okText))
-    .catch(() => message.error('复制失败，请手动选择文本'))
+  void copyToClipboard(text).then((ok) => {
+    if (ok) message.success(okText)
+    else message.error('复制失败，请手动选择文本')
+  })
 }
 
 export default function TaskDetail() {
@@ -71,7 +73,7 @@ export default function TaskDetail() {
   const stages = stagesRes?.stages ?? []
 
   // 执行观测面 best-effort（V12 观测工作台）：失败静默，不阻塞详情页。
-  const { data: runInfo } = useApi(
+  const { data: runInfo, refresh: refreshRun } = useApi(
     async () => {
       if (invalidId) return null
       return api.getTaskRun(taskId!)
@@ -80,7 +82,7 @@ export default function TaskDetail() {
   )
 
   // 同 PR 更晚任务（仅 stale 时拉取）：过期结果的「接管者」，支撑「查看最新审查」。
-  const { data: latestTask } = useApi(
+  const { data: latestTask, refresh: refreshLatest } = useApi(
     async () => {
       if (!task || (task.status || '').toLowerCase() !== 'stale') return null
       if (!task.platform || !task.owner || !task.repo) return null
@@ -108,12 +110,17 @@ export default function TaskDetail() {
     { refreshDeps: [task?.platform] },
   )
 
-  // SSE 实时：本任务事件（running/finished/stage…）到达后去抖重载详情与阶段。
+  const [sseTick, setSseTick] = useState(0)
+
+  // SSE 实时：本任务事件（running/finished/stage…）到达后去抖重载详情、阶段、执行观测与影响面。
   useSseRefresh(
     (e) => e.task_id === taskId,
     () => {
       void refresh()
       void refreshStages()
+      void refreshRun()
+      void refreshLatest()
+      setSseTick((n) => n + 1)
     },
   )
 
@@ -271,7 +278,7 @@ export default function TaskDetail() {
 
       {runInfo ? <TaskRunPanel info={runInfo} /> : null}
 
-      <TaskImpactPanel taskId={fullTaskId} />
+      <TaskImpactPanel taskId={fullTaskId} refreshKey={sseTick} />
 
       <Panel
         className="section"

@@ -39,7 +39,9 @@ export function useAskStream(
   const idRef = useRef(0)
   const toolSeqRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
-  // 代际号：每次切 PR 递增，丢弃旧目标晚到的历史或流式事件。
+  // 同步防重入守卫：同一事件循环内双击/连发不能等 setStreaming(true) 重渲染才拦截。
+  const inFlightRef = useRef(false)
+  // 代际号：每次切 PR 递增，丢弃旧目标晚到的历史、清空或流式事件。
   const genRef = useRef(0)
   const toastRef = useRef(onErrorToast)
   toastRef.current = onErrorToast
@@ -50,8 +52,10 @@ export function useAskStream(
   useEffect(() => {
     abortRef.current?.abort()
     abortRef.current = null
+    inFlightRef.current = false
     const gen = ++genRef.current
     setStreaming(false)
+    setClearing(false)
     setMessages([])
     setSummary('')
 
@@ -109,6 +113,7 @@ export function useAskStream(
 
   const stop = useCallback(() => {
     if (!abortRef.current) return
+    inFlightRef.current = false
     abortRef.current.abort()
     abortRef.current = null
     setStreaming(false)
@@ -127,21 +132,46 @@ export function useAskStream(
     )
   }, [])
 
-  const send = useCallback(
-    async (rawQuestion: string) => {
+  const runTurn = useCallback(
+    async (rawQuestion: string, mode: 'append' | 'retryLast') => {
       const q = rawQuestion.trim()
-      if (!q || !target || streaming) return
+      if (!q || !target || inFlightRef.current) return
 
+      inFlightRef.current = true
       const gen = genRef.current
-      const uid = `u-${++idRef.current}`
       const aid = `a-${++idRef.current}`
       const now = new Date().toISOString()
 
-      setMessages((prev) => [
-        ...prev,
-        { id: uid, role: 'user', content: q, at: now },
-        { id: aid, role: 'assistant', content: '', tools: [], streaming: true, at: now },
-      ])
+      if (mode === 'append') {
+        const uid = `u-${++idRef.current}`
+        setMessages((prev) => [
+          ...prev,
+          { id: uid, role: 'user', content: q, at: now },
+          { id: aid, role: 'assistant', content: '', tools: [], streaming: true, at: now },
+        ])
+      } else {
+        // 原地替换最后一轮助手回复，避免重复追加相同用户提问气泡。
+        setMessages((prev) => {
+          let lastUserIdx = -1
+          for (let i = prev.length - 1; i >= 0; i--) {
+            if (prev[i].role === 'user') {
+              lastUserIdx = i
+              break
+            }
+          }
+          if (lastUserIdx < 0) return prev
+          const next = prev.slice(0, lastUserIdx + 1)
+          next.push({
+            id: aid,
+            role: 'assistant',
+            content: '',
+            tools: [],
+            streaming: true,
+            at: now,
+          })
+          return next
+        })
+      }
 
       const ctrl = new AbortController()
       abortRef.current = ctrl
@@ -220,17 +250,23 @@ export function useAskStream(
       } finally {
         if (abortRef.current === ctrl) {
           abortRef.current = null
+          inFlightRef.current = false
         }
         if (genRef.current === gen) {
           setStreaming(false)
         }
       }
     },
-    [target, streaming],
+    [target],
   )
+
+  const send = useCallback((q: string) => runTurn(q, 'append'), [runTurn])
 
   const clear = useCallback(async () => {
     if (!target) return false
+    // 递增代际号使在途流事件彻底失效，避免清空后旧流写入新消息。
+    const gen = ++genRef.current
+    inFlightRef.current = false
     abortRef.current?.abort()
     abortRef.current = null
     setStreaming(false)
@@ -242,32 +278,38 @@ export function useAskStream(
         repo: target.repo,
         number: String(target.number),
       })
-      setMessages([])
-      setSummary('')
+      if (genRef.current === gen) {
+        setMessages([])
+        setSummary('')
+      }
       return true
     } catch (e) {
       // 兼容旧后端 404：至少清本地状态
       if (isApiError(e) && e.status === 404) {
-        setMessages([])
-        setSummary('')
+        if (genRef.current === gen) {
+          setMessages([])
+          setSummary('')
+        }
         return true
       }
       toastRef.current?.(errMsg(e, '清空会话失败'))
       return false
     } finally {
-      setClearing(false)
+      if (genRef.current === gen) {
+        setClearing(false)
+      }
     }
   }, [target])
 
   const retryLast = useCallback(() => {
-    if (streaming) return
+    if (inFlightRef.current) return
     for (let i = messages.length - 1; i >= 0; i--) {
       if (messages[i].role === 'user') {
-        void send(messages[i].content)
+        void runTurn(messages[i].content, 'retryLast')
         return
       }
     }
-  }, [messages, streaming, send])
+  }, [messages, runTurn])
 
   return {
     messages,

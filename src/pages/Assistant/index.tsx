@@ -76,6 +76,7 @@ export default function Assistant() {
     selectedRef.current = selected
   }, [selected])
   const ctxGenRef = useRef(0)
+  const prListGenRef = useRef(0)
 
   const selectTarget = useCallback(
     (next: PRTarget) => {
@@ -104,36 +105,44 @@ export default function Assistant() {
   }, [paramTarget])
 
   // 加载最近审查 PR 列表；若 URL 未指定目标，自动默认定位最新一条 PR 实现零点击即用。
-  const loadPRList = useCallback(() => {
-    setLoadingList(true)
-    api
-      .listTasks({ limit: 60 })
-      .then((rows) => {
-        const list = dedupeTasksByPR(rows)
-        setPrItems(list)
-        if (!autoPickedRef.current && list.length > 0) {
-          autoPickedRef.current = true
-          const first = list[0].target
-          // 副作用（路由参数）不进 setState updater——updater 必须纯
-          if (!selectedRef.current) {
-            setSelected(first)
-            setParams(
-              {
-                platform: first.platform,
-                owner: first.owner,
-                repo: first.repo,
-                number: String(first.number),
-              },
-              { replace: true },
-            )
+  const loadPRList = useCallback(
+    (silent = false) => {
+      const gen = ++prListGenRef.current
+      if (!silent) setLoadingList(true)
+      api
+        .listTasks({ limit: 60 })
+        .then((rows) => {
+          if (prListGenRef.current !== gen) return
+          const list = dedupeTasksByPR(rows)
+          setPrItems(list)
+          if (!autoPickedRef.current && list.length > 0) {
+            autoPickedRef.current = true
+            const first = list[0].target
+            // 副作用（路由参数）不进 setState updater——updater 必须纯
+            if (!selectedRef.current) {
+              setSelected(first)
+              setParams(
+                {
+                  platform: first.platform,
+                  owner: first.owner,
+                  repo: first.repo,
+                  number: String(first.number),
+                },
+                { replace: true },
+              )
+            }
           }
-        }
-      })
-      .catch((e) => {
-        message.error(errMsg(e, '加载最近审查列表失败'))
-      })
-      .finally(() => setLoadingList(false))
-  }, [message, setParams])
+        })
+        .catch((e) => {
+          if (prListGenRef.current !== gen) return
+          message.error(errMsg(e, '加载最近审查列表失败'))
+        })
+        .finally(() => {
+          if (prListGenRef.current === gen && !silent) setLoadingList(false)
+        })
+    },
+    [message, setParams],
+  )
 
   useEffect(() => {
     loadPRList()
@@ -141,76 +150,91 @@ export default function Assistant() {
 
   // 加载当前 PR 的右侧审查上下文（结论 + 待处置意见 + 合并资格门）。
   const selectedKey = targetKey(selected)
-  const loadContext = useCallback(() => {
-    const gen = ++ctxGenRef.current
-    if (!selected || !selectedKey) {
-      setReviewCtx(EMPTY_CTX)
-      return
-    }
-    setReviewCtx((prev) => ({ ...prev, loading: true }))
-    const q = {
-      platform: selected.platform,
-      owner: selected.owner,
-      repo: selected.repo,
-      number: String(selected.number),
-    }
-
-    const latestP = api.askLatest(q).catch(() => null)
-    const findingsP = api
-      .listFindings({
-        platform: selected.platform,
-        owner: selected.owner,
-        repo: selected.repo,
-        status: 'open',
-        limit: 100,
-      })
-      .catch(() => null)
-    const gateP: Promise<{ eligibility: MergeEligibility } | { _err: string } | null> =
-      canSeeMergeGate
-        ? api.mergeEligibility(q).catch((e) => ({ _err: errMsg(e, '资格门暂不可用') }))
-        : Promise.resolve(null)
-
-    void Promise.all([latestP, findingsP, gateP]).then(([latestRes, findingsRes, gateRes]) => {
-      if (ctxGenRef.current !== gen) return
-      const rev = latestRes?.ok ? latestRes.review : undefined
-      const allOpen: FindingRow[] = findingsRes?.findings ?? []
-      const prFindings = allOpen.filter((f) => String(f.number) === String(selected.number))
-
-      let eligibility: MergeEligibility | null = null
-      let eligibilityError: string | undefined
-      if (gateRes && '_err' in gateRes) {
-        eligibilityError = gateRes._err
-      } else if (gateRes && 'eligibility' in gateRes) {
-        eligibility = gateRes.eligibility
+  const loadContext = useCallback(
+    (options?: { silent?: boolean }) => {
+      const gen = ++ctxGenRef.current
+      const cur = selectedRef.current
+      const curKey = targetKey(cur)
+      if (!cur || !curKey) {
+        setReviewCtx(EMPTY_CTX)
+        return
+      }
+      if (!options?.silent) {
+        setReviewCtx((prev) => ({ ...prev, loading: true }))
+      }
+      const q = {
+        platform: cur.platform,
+        owner: cur.owner,
+        repo: cur.repo,
+        number: String(cur.number),
       }
 
-      setReviewCtx({
-        loading: false,
-        hasReview: !!rev,
-        reviewMessage: latestRes?.message,
-        taskId: rev?.task_id,
-        verdict: rev?.verdict,
-        finishedAt: rev?.finished_at,
-        changeSummary: rev?.change_summary,
-        report: rev?.report,
-        findings: prFindings,
-        eligibility,
-        eligibilityError,
+      const latestP = api.askLatest(q).catch(() => null)
+      const findingsP = api
+        .listFindings({
+          platform: cur.platform,
+          owner: cur.owner,
+          repo: cur.repo,
+          status: 'open',
+          limit: 100,
+        })
+        .catch(() => null)
+      const gateP: Promise<{ eligibility: MergeEligibility } | { _err: string } | null> =
+        canSeeMergeGate
+          ? api.mergeEligibility(q).catch((e) => ({ _err: errMsg(e, '资格门暂不可用') }))
+          : Promise.resolve(null)
+
+      void Promise.all([latestP, findingsP, gateP]).then(([latestRes, findingsRes, gateRes]) => {
+        if (ctxGenRef.current !== gen) return
+        const rev = latestRes?.ok ? latestRes.review : undefined
+        const allOpen: FindingRow[] = findingsRes?.findings ?? []
+        const prFindings = allOpen.filter((f) => String(f.number) === String(cur.number))
+
+        let eligibility: MergeEligibility | null = null
+        let eligibilityError: string | undefined
+        if (gateRes && '_err' in gateRes) {
+          eligibilityError = gateRes._err
+        } else if (gateRes && 'eligibility' in gateRes) {
+          eligibility = gateRes.eligibility
+        }
+
+        setReviewCtx({
+          loading: false,
+          hasReview: !!rev,
+          reviewMessage: latestRes?.message,
+          taskId: rev?.task_id,
+          verdict: rev?.verdict,
+          finishedAt: rev?.finished_at,
+          changeSummary: rev?.change_summary,
+          report: rev?.report,
+          findings: prFindings,
+          eligibility,
+          eligibilityError,
+        })
       })
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedKey, canSeeMergeGate])
+    },
+    [canSeeMergeGate],
+  )
 
   useEffect(() => {
     loadContext()
-  }, [loadContext])
+  }, [loadContext, selectedKey])
 
-  // SSE 实时联动：后台任务完成时静默刷新左栏列表，若正好是当前 PR 一并刷新右栏上下文。
+  // SSE 实时联动：后台任务完成时静默刷新左栏列表，仅当事件命中当前选中 PR 时静默刷新右栏上下文。
   useSseRefresh(
     (ev) => ev.type === 'task.finished' || ev.type === 'task.created',
-    () => {
-      loadPRList()
-      if (selected) loadContext()
+    (ev) => {
+      loadPRList(true)
+      const cur = selectedRef.current
+      if (!cur) return
+      const matchesSelected =
+        ev?.platform === cur.platform &&
+        ev?.owner === cur.owner &&
+        ev?.repo === cur.repo &&
+        (!ev?.number || String(ev.number) === String(cur.number))
+      if (matchesSelected) {
+        loadContext({ silent: true })
+      }
     },
     1200,
   )
@@ -252,7 +276,7 @@ export default function Assistant() {
       selected={selected}
       options={opts}
       onSelect={selectTarget}
-      onRefresh={loadPRList}
+      onRefresh={() => loadPRList()}
       inDrawer={inDrawer}
     />
   )
@@ -286,7 +310,7 @@ export default function Assistant() {
             type="text"
             aria-label="刷新 PR 列表"
             icon={<ReloadOutlined spin={loadingList} />}
-            onClick={loadPRList}
+            onClick={() => loadPRList()}
           />
         }
         styles={{ body: { padding: 0, background: t.color.surface } }}

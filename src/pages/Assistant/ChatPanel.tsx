@@ -30,6 +30,7 @@ import {
 import ReportMarkdown from '../../components/ReportMarkdown'
 import { VerdictBadge } from '../../components/Widgets'
 import { platformLabel } from '../../constants/vocab'
+import { copyToClipboard } from '../../hooks/useClipboard'
 import { t } from '../../theme/tokens'
 import TraceBlock from './TraceBlock'
 import type { ReviewContextData } from './ContextPanel'
@@ -169,17 +170,18 @@ export default function ChatPanel({
   }
 
   const copyAnswer = (id: string, text: string) => {
-    void navigator.clipboard
-      ?.writeText(text)
-      .then(() => {
-        setCopiedId(id)
-        window.clearTimeout(copyTimerRef.current)
-        copyTimerRef.current = window.setTimeout(
-          () => setCopiedId((cur) => (cur === id ? null : cur)),
-          1600,
-        )
-      })
-      .catch(() => setCopiedId(null))
+    void copyToClipboard(text).then((ok) => {
+      if (!ok) {
+        setCopiedId(null)
+        return
+      }
+      setCopiedId(id)
+      window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = window.setTimeout(
+        () => setCopiedId((cur) => (cur === id ? null : cur)),
+        1600,
+      )
+    })
   }
 
   return (

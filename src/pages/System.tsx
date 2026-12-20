@@ -30,6 +30,7 @@ import {
 import { api, type SystemInfo } from '../api/client'
 import { fillPct, fmtTime } from '../constants/vocab'
 import { LoadError, MetaLine, Panel, StatCard } from '../components/Widgets'
+import { copyToClipboard } from '../hooks/useClipboard'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 
@@ -90,10 +91,10 @@ export default function System() {
       `work=${info?.usage?.work_human ?? '?'} data=${info?.usage?.data_human ?? '?'}`,
       `deps db=${info?.deps?.db ?? '?'} llm=${info?.deps?.llm ?? '?'}`,
     ]
-    void navigator.clipboard
-      ?.writeText(lines.join('\n'))
-      .then(() => message.success('诊断摘要已复制'))
-      .catch(() => message.error('复制失败，请手动选择文本'))
+    void copyToClipboard(lines.join('\n')).then((ok) => {
+      if (ok) message.success('诊断摘要已复制')
+      else message.error('复制失败，请手动选择文本')
+    })
   }, [fe, info, message])
 
   if (loading && !info) {

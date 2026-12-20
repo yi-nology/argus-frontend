@@ -9,6 +9,7 @@ import { XMarkdown } from '@ant-design/x-markdown'
 import type { ComponentProps } from '@ant-design/x-markdown'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useThemeMode } from '../theme/useThemeMode'
+import { copyToClipboard } from '../hooks/useClipboard'
 
 /** 代码字面量提取（XMarkdown 的 code children 是文本/元素混合树）。 */
 function codeText(node: ReactNode): string {
@@ -110,13 +111,15 @@ function CodeBlock({ lang, source }: { lang: string; source: string }) {
         className="md-copy"
         aria-label="复制代码"
         onClick={() => {
-          void navigator.clipboard
-            ?.writeText(source)
-            .then(() => {
-              setCopied(true)
-              copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500)
-            })
-            .catch(() => setCopied(false))
+          void copyToClipboard(source).then((ok) => {
+            if (!ok) {
+              setCopied(false)
+              return
+            }
+            setCopied(true)
+            window.clearTimeout(copyTimerRef.current)
+            copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500)
+          })
         }}
       >
         {copied ? '已复制' : '复制'}

@@ -5,7 +5,7 @@
  * - 有快照时渲染交互图 + 全屏入口 + Archify Architecture IR 导出。
  */
 import { useState } from 'react'
-import { App, Button, Space } from 'antd'
+import { Alert, App, Button, Space } from 'antd'
 import { DownloadOutlined, ExpandOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useNavigate } from '@umijs/max'
 import { api, errMsg, isApiError } from '../../api/client'
@@ -16,12 +16,18 @@ import { t } from '../../theme/tokens'
 import ImpactGraph from './ImpactGraph'
 import { saveBlob } from '../download'
 
-export function TaskImpactPanel({ taskId }: { taskId: string }) {
+export function TaskImpactPanel({
+  taskId,
+  refreshKey = 0,
+}: {
+  taskId: string
+  refreshKey?: number
+}) {
   const { message } = App.useApp()
   const nav = useNavigate()
   const [exporting, setExporting] = useState(false)
 
-  const { data, refresh } = useApi<[], ImpactSnapshot | null>(
+  const { data, errorText, refresh } = useApi<[], ImpactSnapshot | null>(
     async () => {
       if (!taskId) return null
       try {
@@ -31,7 +37,7 @@ export function TaskImpactPanel({ taskId }: { taskId: string }) {
         throw e
       }
     },
-    { refreshDeps: [taskId], errorFallback: '' },
+    { refreshDeps: [taskId, refreshKey], errorFallback: '影响面加载失败' },
   )
 
   const exportIR = async () => {
@@ -47,7 +53,24 @@ export function TaskImpactPanel({ taskId }: { taskId: string }) {
     }
   }
 
-  if (!data) return null
+  if (!data) {
+    if (!errorText) return null
+    return (
+      <Panel className="section" title="影响面图">
+        <Alert
+          type="warning"
+          showIcon
+          title="影响面加载失败"
+          description={errorText}
+          action={
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => void refresh()}>
+              重试
+            </Button>
+          }
+        />
+      </Panel>
+    )
+  }
 
   return (
     <Panel

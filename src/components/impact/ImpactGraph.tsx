@@ -6,6 +6,7 @@
  * - 点击节点高亮一跳邻居并在侧栏展示详情（包聚合/函数 diff before-after/findings）；
  * - 颜色全部走 CSS 变量，随控制台明暗主题联动。
  */
+import { Button, Typography } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
@@ -169,6 +170,36 @@ function ImpactGraphInner({ snapshot, repoMode = false, height = 440 }: ImpactGr
     [flowEdges, flowNodes, selectedId],
   )
 
+  const hasActiveFilters =
+    Boolean(query.trim()) || nodeKind !== 'all' || edgeRel !== 'all' || onlyChanged
+
+  const resetFilters = () => {
+    setQuery('')
+    setNodeKind('all')
+    setEdgeRel('all')
+    setOnlyChanged(false)
+  }
+
+  const focusNode = (id: string) => {
+    setSelectedId(id)
+    void flow.fitView({ nodes: [{ id }], duration: 200, padding: 0.35 })
+  }
+
+  useEffect(() => {
+    if (!selectedId) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return
+      }
+      setSelectedId(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedId])
+
   return (
     <div className="impact-graph-shell">
       <ImpactToolbar
@@ -188,7 +219,7 @@ function ImpactGraphInner({ snapshot, repoMode = false, height = 440 }: ImpactGr
       />
 
       <div className="impact-graph-body" style={{ height }}>
-        <div className="impact-flow">
+        <div className="impact-flow" style={{ position: 'relative' }}>
           <ReactFlow
             nodes={displayNodes}
             edges={displayEdges}
@@ -206,6 +237,28 @@ function ImpactGraphInner({ snapshot, repoMode = false, height = 440 }: ImpactGr
             <Background gap={18} size={1} />
             <Controls showInteractive={false} />
           </ReactFlow>
+          {filtered.nodes.length === 0 && filtered.total > 0 && hasActiveFilters ? (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                background: 'color-mix(in srgb, var(--surface-1, #ffffff) 82%, transparent)',
+                zIndex: 5,
+                padding: 16,
+                textAlign: 'center',
+              }}
+            >
+              <Typography.Text>当前过滤条件未命中任何节点</Typography.Text>
+              <Button size="small" type="primary" onClick={resetFilters}>
+                重置过滤
+              </Button>
+            </div>
+          ) : null}
         </div>
         <ImpactDetailPanel
           snapshot={snapshot}
@@ -213,7 +266,7 @@ function ImpactGraphInner({ snapshot, repoMode = false, height = 440 }: ImpactGr
           selectedNode={selectedNode}
           neighborRows={neighborRows}
           onClear={() => setSelectedId(null)}
-          onSelectNode={setSelectedId}
+          onSelectNode={focusNode}
         />
       </div>
     </div>

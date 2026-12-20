@@ -7,7 +7,7 @@
  * 产品语义：评论与人工回复（suppress/restore/ignore/QA）是人类辅助决策合并的
  * **重要依据**——先读依据，再看门禁，最后点合并。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   App,
@@ -79,6 +79,10 @@ const SIGNAL_KIND: Record<string, string> = {
   qa: '问答回复',
 }
 
+function mergeTargetKey(target: PRTarget): string {
+  return `${target.platform}/${target.owner}/${target.repo}#${target.number}`
+}
+
 export default function Merges() {
   const { message } = App.useApp()
   const canDecide = useCanDecide()
@@ -93,11 +97,13 @@ export default function Merges() {
     expected_remote_head?: string
   } | null>(null)
   const [forbidden, setForbidden] = useState(false)
+  const activeTargetKeyRef = useRef('')
 
   const {
     loading: checking,
     errorText,
     run: runCheck,
+    reset: resetCheck,
   } = useApi(
     (target: PRTarget) =>
       api.mergeEligibility({
@@ -120,7 +126,11 @@ export default function Merges() {
     },
   )
 
-  const { loading: basisLoading, run: runBasis } = useApi(
+  const {
+    loading: basisLoading,
+    run: runBasis,
+    reset: resetBasis,
+  } = useApi(
     (target: PRTarget) =>
       api.mergeDecisionBasis({
         platform: target.platform,
@@ -141,12 +151,15 @@ export default function Merges() {
   const check = useCallback(
     (target: PRTarget | null = dir.selected, preserveOp = false) => {
       if (!target) return
+      activeTargetKeyRef.current = mergeTargetKey(target)
       setForbidden(false)
       if (!preserveOp) setOp(null)
       // 换 PR 先清旧值：useApi 是 last-good 快照，不清会把上个 PR 的
       // 资格/决策依据挂到新 PR 头上展示
       setElig(null)
       setBasis(null)
+      resetCheck()
+      resetBasis()
       void runCheck(target)
       void runBasis(target)
     },
@@ -154,30 +167,22 @@ export default function Merges() {
     [dir.selected],
   )
 
-  useEffect(() => {
-    if (dir.selected && dir.selectedKey) {
-      check(dir.selected)
-    } else {
-      setElig(null)
-      setBasis(null)
-      setOp(null)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dir.selectedKey])
-
-  const { loading: previewing, run: runPreview } = useApi(
-    () => {
-      const s = dir.selected!
-      return api.mergePreview({
-        platform: s.platform,
-        owner: s.owner,
-        repo: s.repo,
-        number: String(s.number),
-      })
-    },
+  const {
+    loading: previewing,
+    run: runPreview,
+    reset: resetPreview,
+  } = useApi(
+    (target: PRTarget) =>
+      api.mergePreview({
+        platform: target.platform,
+        owner: target.owner,
+        repo: target.repo,
+        number: String(target.number),
+      }),
     {
       manual: true,
-      onSuccess: (r) => {
+      onSuccess: (r, [target]) => {
+        if (activeTargetKeyRef.current !== mergeTargetKey(target)) return
         setOp(r)
         setElig(r.eligibility)
         message.info(
@@ -190,28 +195,55 @@ export default function Merges() {
     },
   )
 
-  const { loading: confirming, run: runConfirm } = useApi(
-    (op_id: string, expected_remote_head: string) =>
+  const {
+    loading: confirming,
+    run: runConfirm,
+    reset: resetConfirm,
+  } = useApi(
+    (op_id: string, expected_remote_head: string, _target: PRTarget) =>
       api.mergeConfirm({ op_id, expected_remote_head }),
     {
       manual: true,
-      onSuccess: (r) => {
+      onSuccess: (r, [, , target]) => {
+        if (activeTargetKeyRef.current !== mergeTargetKey(target)) return
         message.info(`合并确认结果：${r.status}${r.message ? ` — ${r.message}` : ''}`)
-        // 保留 op_id 以便 uncertain 态点击「状态对账」核对远端实际合并结果
-        check(dir.selected, true)
+        // merged 终态清空 op 立即禁用二次确认；uncertain 保留 op_id 以便对账
+        check(target, r.status !== 'merged')
       },
       onError: (e) => message.error(errMsg(e, '确认失败')),
     },
   )
 
-  const { loading: reconciling, run: runReconcile } = useApi(
-    (op_id: string) => api.mergeReconcile({ op_id }),
-    {
-      manual: true,
-      onSuccess: (r) => message.info(`对账：${r.status} — ${r.message || ''}`),
-      onError: (e) => message.error(errMsg(e, '对账失败')),
+  const {
+    loading: reconciling,
+    run: runReconcile,
+    reset: resetReconcile,
+  } = useApi((op_id: string, _target: PRTarget) => api.mergeReconcile({ op_id }), {
+    manual: true,
+    onSuccess: (r, [, target]) => {
+      if (activeTargetKeyRef.current !== mergeTargetKey(target)) return
+      message.info(`对账：${r.status} — ${r.message || ''}`)
+      if (r.status === 'merged') {
+        check(target, false)
+      }
     },
-  )
+    onError: (e) => message.error(errMsg(e, '对账失败')),
+  })
+
+  useEffect(() => {
+    resetPreview()
+    resetConfirm()
+    resetReconcile()
+    if (dir.selected && dir.selectedKey) {
+      check(dir.selected)
+    } else {
+      activeTargetKeyRef.current = ''
+      setElig(null)
+      setBasis(null)
+      setOp(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dir.selectedKey])
 
   const checks = elig?.checks ?? []
   const passedCount = checks.filter((c) => c.ok).length
@@ -613,8 +645,10 @@ export default function Merges() {
                 <Space wrap size={t.space.md}>
                   <Button
                     icon={<MergeCellsOutlined />}
-                    disabled={!canDecide}
-                    onClick={() => void runPreview()}
+                    disabled={!canDecide || !dir.selected}
+                    onClick={() => {
+                      if (dir.selected) void runPreview(dir.selected)
+                    }}
                     loading={previewing}
                   >
                     1. 预检并锁定版本
@@ -626,8 +660,8 @@ export default function Merges() {
                     okButtonProps={{ danger: true }}
                     cancelText="取消"
                     onConfirm={() => {
-                      if (op?.op_id && op?.expected_remote_head) {
-                        void runConfirm(op.op_id, op.expected_remote_head)
+                      if (op?.op_id && op?.expected_remote_head && dir.selected) {
+                        void runConfirm(op.op_id, op.expected_remote_head, dir.selected)
                       }
                     }}
                   >
@@ -645,7 +679,7 @@ export default function Merges() {
                     disabled={!op?.op_id}
                     loading={reconciling}
                     onClick={() => {
-                      if (op?.op_id) void runReconcile(op.op_id)
+                      if (op?.op_id && dir.selected) void runReconcile(op.op_id, dir.selected)
                     }}
                   >
                     远端状态对账

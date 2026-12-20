@@ -28,6 +28,7 @@ import type {
 import { api, errMsg } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { EmptyHint, Panel } from '../components/Widgets'
+import { copyToClipboard } from '../hooks/useClipboard'
 import { useApi } from '../hooks/useApi'
 import { t } from '../theme/tokens'
 import BotBindingsDrawer from './bots/BindingsDrawer'
@@ -528,8 +529,10 @@ export default function Bots() {
           <Space>
             <Button
               onClick={() => {
-                void navigator.clipboard?.writeText(exportJson)
-                message.success('已复制到剪贴板')
+                void copyToClipboard(exportJson).then((ok) => {
+                  if (ok) message.success('已复制到剪贴板')
+                  else message.error('复制失败，请手动选中 JSON 复制')
+                })
               }}
             >
               复制 JSON

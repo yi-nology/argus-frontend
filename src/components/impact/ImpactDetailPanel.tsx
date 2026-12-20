@@ -148,7 +148,7 @@ function SelectedNodeDetail({
         <div className="impact-detail-block">
           <div className="t-xs t-semibold">函数级变更（{data.funcDiffs.length}）</div>
           {data.funcDiffs.map((fd) => (
-            <NodeFuncDiffItem key={fd.name + fd.status} fd={fd} />
+            <NodeFuncDiffItem key={`${fd.file || ''}:${fd.name}:${fd.status}`} fd={fd} />
           ))}
         </div>
       ) : null}

@@ -73,6 +73,7 @@ export default function Findings() {
   const prFilter = (params.get('number') || '').trim()
   const [status, setStatus] = useState('')
   const [sev, setSev] = useState('')
+  const [onlyStale, setOnlyStale] = useState(false)
   const [kw, setKw] = useState('')
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([])
   const [batchBusy, setBatchBusy] = useState(false)
@@ -149,9 +150,17 @@ export default function Findings() {
   )
 
   const selectedKey = repoKey(selected)
+  const prevRepoKeyRef = useRef(selectedKey)
   useEffect(() => {
+    const repoChanged = prevRepoKeyRef.current !== selectedKey
+    prevRepoKeyRef.current = selectedKey
+    setSelectedRowKeys([])
+    if (repoChanged) {
+      setSev('')
+      setOnlyStale(false)
+      setKw('')
+    }
     if (selected && selectedKey) {
-      setSelectedRowKeys([])
       // 换仓/换状态先清快照：否则 loading 期间仍展示上个仓的意见
       resetQuery()
       void query(selected, status)
@@ -160,6 +169,11 @@ export default function Findings() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey, status])
+
+  // 本地筛选条件变更时清掉勾选，避免看不见的行仍被带入批量抑制。
+  useEffect(() => {
+    setSelectedRowKeys([])
+  }, [sev, onlyStale, kw, prFilter])
 
   const selectRepo = useCallback(
     (next: Coords) => {
@@ -200,6 +214,7 @@ export default function Findings() {
 
   const visibleRows = rows.filter((r) => {
     if (prFilter && String(r.number) !== prFilter) return false
+    if (onlyStale && r.staleness !== 'stale') return false
     if (sev && (r.severity || '').toLowerCase() !== sev) return false
     if (kw) {
       const hay = `${r.file ?? ''} ${r.comment ?? ''} ${r.fingerprint}`
@@ -325,46 +340,136 @@ export default function Findings() {
             <>
               <Row gutter={[t.space.md, t.space.md]} style={{ marginBottom: t.space.lg }}>
                 <Col xs={12} md={6}>
-                  <StatCard label="指纹总数" value={fmtNum(counts?.total ?? 0)} />
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={status === '' && !onlyStale}
+                    onClick={() => {
+                      setStatus('')
+                      setOnlyStale(false)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setStatus('')
+                        setOnlyStale(false)
+                      }
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <StatCard label="指纹总数" value={fmtNum(counts?.total ?? 0)} />
+                  </div>
                 </Col>
                 <Col xs={12} md={6}>
-                  <StatCard
-                    label="未抑制"
-                    value={fmtNum(counts?.open ?? 0)}
-                    tone={counts?.open ? 'attention' : 'default'}
-                  />
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={status === 'open'}
+                    onClick={() => {
+                      setOnlyStale(false)
+                      setStatus((prev) => (prev === 'open' ? '' : 'open'))
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setOnlyStale(false)
+                        setStatus((prev) => (prev === 'open' ? '' : 'open'))
+                      }
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <StatCard
+                      label="未抑制"
+                      value={fmtNum(counts?.open ?? 0)}
+                      tone={counts?.open ? 'attention' : 'default'}
+                    />
+                  </div>
                 </Col>
                 <Col xs={12} md={6}>
-                  <StatCard label="已抑制" value={fmtNum(counts?.suppressed ?? 0)} />
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={status === 'suppressed'}
+                    onClick={() => {
+                      setOnlyStale(false)
+                      setStatus((prev) => (prev === 'suppressed' ? '' : 'suppressed'))
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setOnlyStale(false)
+                        setStatus((prev) => (prev === 'suppressed' ? '' : 'suppressed'))
+                      }
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <StatCard label="已抑制" value={fmtNum(counts?.suppressed ?? 0)} />
+                  </div>
                 </Col>
                 <Col xs={12} md={6}>
-                  <StatCard
-                    label="本轮未复现"
-                    value={fmtNum(counts?.stale ?? 0)}
-                    hint="待人工确认（不等于已修复）"
-                    tone={counts?.stale ? 'attention' : 'default'}
-                  />
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={onlyStale}
+                    onClick={() => setOnlyStale((v) => !v)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setOnlyStale((v) => !v)
+                      }
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <StatCard
+                      label="本轮未复现"
+                      value={fmtNum(counts?.stale ?? 0)}
+                      hint="待人工确认（点击筛选未复现）"
+                      tone={counts?.stale ? 'attention' : 'default'}
+                    />
+                  </div>
                 </Col>
               </Row>
 
               {(Object.keys(sevCounts).length > 0 || topFiles.length > 0) && (
                 <Row gutter={[t.space.md, t.space.md]} style={{ marginBottom: t.space.lg }}>
                   <Col xs={24} md={10}>
-                    <Panel title="严重度分布" style={{ height: '100%' }}>
+                    <Panel
+                      title="严重度分布"
+                      extra={
+                        sev ? (
+                          <span className="meta-sm">再次点击已选项可取消筛选</span>
+                        ) : (
+                          <span className="meta-sm">点击级别筛选</span>
+                        )
+                      }
+                      style={{ height: '100%' }}
+                    >
                       <Space wrap size={t.space.md}>
-                        {SEVERITY_ORDER.filter((k) => sevCounts[k]).map((k) => (
-                          <span
-                            key={k}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: t.space.xs,
-                            }}
-                          >
-                            <SeverityBadge severity={k} />
-                            <span className="num t-sm">{sevCounts[k]}</span>
-                          </span>
-                        ))}
+                        {SEVERITY_ORDER.filter((k) => sevCounts[k]).map((k) => {
+                          const active = sev === k
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setSev((prev) => (prev === k ? '' : k))}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: t.space.xs,
+                                padding: '4px 8px',
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                border: `1px solid ${active ? t.color.accent : 'transparent'}`,
+                                background: active ? t.color.surfaceSubtle : 'transparent',
+                                opacity: sev && !active ? 0.55 : 1,
+                              }}
+                            >
+                              <SeverityBadge severity={k} />
+                              <span className="num t-sm">{sevCounts[k]}</span>
+                            </button>
+                          )
+                        })}
                       </Space>
                     </Panel>
                   </Col>
@@ -426,6 +531,11 @@ export default function Findings() {
                         }}
                       >
                         仅看 PR #{prFilter}
+                      </Tag>
+                    )}
+                    {onlyStale && (
+                      <Tag closable onClose={() => setOnlyStale(false)}>
+                        仅看本轮未复现
                       </Tag>
                     )}
                     {canWrite && selectedRowKeys.length > 0 && (

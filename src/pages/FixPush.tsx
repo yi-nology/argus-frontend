@@ -3,7 +3,7 @@
  * 左侧最近 PR 一键切换即自动预览就绪态；顶栏集成同 PR 视角横切条；
  * 保留「预览 → 高危审批 → 绑定 head 确认推送」完整安全闭环与结果回显。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   App,
@@ -58,6 +58,11 @@ const STEPS = [
   { title: '3. 确认推送', desc: '绑定 expected_remote_head；head 变更后拒绝，可读回对账。' },
 ]
 
+function prTargetKey(target: PreviewQuery | PRTarget | null): string {
+  if (!target) return ''
+  return `${target.platform}/${target.owner}/${target.repo}#${target.number}`
+}
+
 export default function FixPush() {
   const { message } = App.useApp()
   const canDecide = useCanDecide()
@@ -67,11 +72,13 @@ export default function FixPush() {
   const [prev, setPrev] = useState<FixPushPreview | null>(null)
   const [result, setResult] = useState<FixPushResult | null>(null)
   const [forbidden, setForbidden] = useState(false)
+  const activeTargetKeyRef = useRef('')
 
   const {
     loading: previewing,
     errorText,
     run: runPreview,
+    reset: resetPreview,
   } = useApi(api.fixPushPreview, {
     manual: true,
     errorFallback: '预览失败',
@@ -90,8 +97,11 @@ export default function FixPush() {
   const doPreview = useCallback(
     (target: PRTarget | null = dir.selected) => {
       if (!target || !canDecide) return
+      activeTargetKeyRef.current = prTargetKey(target)
       setForbidden(false)
+      setPrev(null)
       setResult(null)
+      resetPreview()
       void runPreview({
         platform: target.platform,
         owner: target.owner,
@@ -107,8 +117,10 @@ export default function FixPush() {
     if (dir.selected && dir.selectedKey && canDecide) {
       doPreview(dir.selected)
     } else {
+      activeTargetKeyRef.current = ''
       setPrev(null)
       setResult(null)
+      resetPreview()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dir.selectedKey, canDecide])
@@ -119,6 +131,7 @@ export default function FixPush() {
     {
       manual: true,
       onSuccess: (r, [taskId, headSha, q]) => {
+        if (activeTargetKeyRef.current !== prTargetKey(q)) return
         setResult({
           status: r.status,
           message: r.message,
@@ -139,8 +152,8 @@ export default function FixPush() {
   )
 
   const busy = previewing || confirming
-  const knownTaskId = prev?.task_id || dir.selectedItem?.taskId
-  const knownHead = prev?.head_sha || dir.selectedItem?.headSha
+  const knownTaskId = prev?.task_id
+  const knownHead = prev?.head_sha
   const confirmable = !!prev?.ready && prev.mode === 'confirm' && !!prev.task_id && !!prev.head_sha
 
   const checks = prev

@@ -7,5 +7,6 @@ export function saveBlob(blob: Blob, filename: string): void {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // 延迟回收 object URL，避免 Firefox/Safari 刚触发下载就释放导致大文件中断。
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

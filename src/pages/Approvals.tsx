@@ -97,6 +97,8 @@ export default function Approvals() {
   )
 
   useEffect(() => {
+    setSelectedIds([])
+    setRejecting(null)
     if (dir.selected && dir.selectedKey && canDecide) {
       query(dir.selected)
     } else {
@@ -113,6 +115,9 @@ export default function Approvals() {
       onSuccess: (r, [, decision]) => {
         message.success(r.message || (decision === 'approved' ? '已批准' : '已拒绝'))
         setSelectedIds([])
+        if (decision === 'rejected') {
+          setRejecting(null)
+        }
         query()
       },
       onError: (e) => message.error(errMsg(e, '裁决失败')),
@@ -386,10 +391,10 @@ export default function Approvals() {
         confirmLoading={deciding}
         cancelText="取消"
         onCancel={() => setRejecting(null)}
-        onOk={async () => {
+        onOk={() => {
           if (!rejecting) return
-          await decide(rejecting.id, 'rejected', rejectReason.trim() || '工作台拒绝')
-          setRejecting(null)
+          // 仅在 onSuccess 内关闭弹窗：失败时保留弹窗并展示错误提示，避免用户输入与上下文丢失。
+          void decide(rejecting.id, 'rejected', rejectReason.trim() || '工作台拒绝')
         }}
       >
         <Typography.Paragraph type="secondary" className="meta-sm">

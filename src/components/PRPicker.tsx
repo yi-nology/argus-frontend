@@ -6,13 +6,20 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { AutoComplete } from 'antd'
-import { api, type RepoCR } from '../api/client'
+import { api, registerTenantCacheReset, type RepoCR } from '../api/client'
 import { defer } from '../hooks/async'
 import type { Coords } from './RepoPicker'
 
 type CacheEntry = { at: number; items: RepoCR[] }
 const cache = new Map<string, CacheEntry>()
 const CACHE_TTL_MS = 60_000
+
+/** 退出/切换账号时清空跨租户模块缓存。 */
+export function clearPRPickerCache(): void {
+  cache.clear()
+}
+
+registerTenantCacheReset(clearPRPickerCache)
 
 export default function PRPicker({
   coords,
@@ -29,11 +36,12 @@ export default function PRPicker({
   style?: React.CSSProperties
   placeholder?: string
 }) {
-  const [items, setItems] = useState<RepoCR[]>([])
+  const [loaded, setLoaded] = useState<{ key: string; items: RepoCR[] }>({ key: '', items: [] })
   const [loading, setLoading] = useState(false)
   // 调用方可能传对象字面量：按字段取原语做 effect 依赖，避免对象身份变化导致循环。
   const { platform, owner, repo } = coords
   const complete = !!(platform && owner && repo)
+  const repoKey = complete ? `${platform}/${owner}/${repo}` : ''
 
   useEffect(() => {
     if (!complete) return
@@ -41,10 +49,10 @@ export default function PRPicker({
     // 状态写入经 continuation（react-hooks/set-state-in-effect）：effect 体不做同步 setState。
     defer(() => {
       if (!alive) return
-      const key = `${platform}/${owner}/${repo}`
-      const hit = cache.get(key)
+      const hit = cache.get(repoKey)
       if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
-        setItems(hit.items)
+        setLoaded({ key: repoKey, items: hit.items })
+        setLoading(false)
         return
       }
       setLoading(true)
@@ -52,11 +60,11 @@ export default function PRPicker({
         .repoCRs({ platform, owner, repo })
         .then((res) => {
           const list = res?.items ?? []
-          cache.set(key, { at: Date.now(), items: list })
-          if (alive) setItems(list)
+          cache.set(repoKey, { at: Date.now(), items: list })
+          if (alive) setLoaded({ key: repoKey, items: list })
         })
         .catch(() => {
-          if (alive) setItems([]) // 平台不可达：降级为自由输入
+          if (alive) setLoaded({ key: repoKey, items: [] }) // 平台不可达：降级为自由输入
         })
         .finally(() => {
           if (alive) setLoading(false)
@@ -65,16 +73,16 @@ export default function PRPicker({
     return () => {
       alive = false
     }
-  }, [platform, owner, repo, complete])
+  }, [platform, owner, repo, complete, repoKey])
 
-  // 坐标不全时选项为空：派生而非 effect 里同步 setItems([])（避免级联渲染）。
+  // 坐标切换或不全时立即隔离旧仓库选项：仅展示匹配当前 repoKey 的 items。
   const options = useMemo(
     () =>
-      (complete ? items : []).map((c) => ({
+      (complete && loaded.key === repoKey ? loaded.items : []).map((c) => ({
         value: c.number,
         label: `#${c.number} ${c.title}${c.draft ? '（草稿）' : ''}${c.author ? ` · ${c.author}` : ''}`,
       })),
-    [items, complete],
+    [loaded, complete, repoKey],
   )
 
   return (

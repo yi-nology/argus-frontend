@@ -4,7 +4,7 @@
  * 合并「已定制 / 近期活跃 / 已登记」三路数据源为单列可搜索清单，点一下直接加载；
  * 底部收口为虚线「手动指定仓库」弹窗 + 可选 admin 专属「从平台拉取仓库」（仅配置面开启）。
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   App,
   AutoComplete,
@@ -169,20 +169,26 @@ export default function RepoDirectoryPanel({
     return set
   }, [registeredRepos, discoverPlatform])
 
+  const discoverGenRef = useRef(0)
+
   const loadDiscoverPlatform = async (plat: string) => {
     if (!plat) return
+    const gen = ++discoverGenRef.current
     setDiscoverPlatform(plat)
     setDiscoverLoading(true)
+    setDiscoverRows([])
     setDiscoverKeys([])
     setDiscoverKw('')
     try {
       const res = await api.platformRepos(plat)
+      if (discoverGenRef.current !== gen) return
       setDiscoverRows(res.repos ?? [])
     } catch (e) {
+      if (discoverGenRef.current !== gen) return
       message.error(errMsg(e, '拉取失败'))
       setDiscoverRows([])
     } finally {
-      setDiscoverLoading(false)
+      if (discoverGenRef.current === gen) setDiscoverLoading(false)
     }
   }
 

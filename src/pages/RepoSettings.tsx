@@ -171,6 +171,7 @@ export default function RepoSettings() {
     loading: repoInfoLoading,
     errorText: repoInfoErr,
     run: runRepoInfo,
+    reset: resetRepoInfo,
   } = useApi(
     async (c: Coords) => {
       const res = await api.repoBranches({ platform: c.platform, owner: c.owner, repo: c.repo })
@@ -184,7 +185,9 @@ export default function RepoSettings() {
     (c: Coords | null) => {
       if (!c || !c.platform || !c.owner || !c.repo) return
       setBranchPicked('')
+      settings.reset()
       resetEffect()
+      resetRepoInfo()
       void settings.run(c)
       void runEffect(c)
       void runRepoInfo(c)

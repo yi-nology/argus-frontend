@@ -49,6 +49,7 @@ describe('subscribeEvents SSE 游标接线', () => {
         store.delete(k)
       },
     })
+    setToken('')
     setToken('tok-1')
   })
 
@@ -117,5 +118,61 @@ describe('subscribeEvents SSE 游标接线', () => {
     // 401 后不再重连轰炸：静置 1.2s 后仍只调过一次
     await new Promise((r) => setTimeout(r, 1200))
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('setToken("") resets Last-Event-ID across account switches', async () => {
+    setToken('') // 清理上一用例残留游标，模拟全新标签页登录用户 A
+    setToken('user-a')
+    const calls: string[] = []
+    const goodEv = JSON.stringify({ type: 'task.finished', task_id: 't-a' })
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit): Promise<Response> => {
+      const hdrs = (init?.headers || {}) as Record<string, string>
+      calls.push(hdrs['Last-Event-ID'] || '')
+      if (calls.length === 1) {
+        return makeSSEResponse([`id: 99\ndata: ${goodEv}\n\n`], true)
+      }
+      return makeSSEResponse([], true)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    unsub = subscribeEvents(() => {})
+    await vi.waitFor(() => expect(calls.length).toBe(1))
+    expect(calls[0]).toBe('')
+
+    // 切换账号：先退出（清空令牌与游标），再以用户 B 登录重连 → Last-Event-ID 必须为空。
+    setToken('')
+    unsub()
+    setToken('user-b')
+    unsub = subscribeEvents(() => {})
+    await vi.waitFor(() => expect(calls.length).toBe(2))
+    expect(calls[1]).toBe('')
+  })
+
+  it('exportAuditsBlob and streamAsk notifyUnauthorized on 401 and preserve traceId', async () => {
+    const { api, onUnauthorized, setToken, isApiError } = await import('./client')
+    vi.stubGlobal('window', { location: { origin: 'http://localhost' } })
+    setToken('expired-token')
+    const onUnauth = vi.fn()
+    const off = onUnauthorized(onUnauth)
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ code: 40101, msg: 'token expired', trace_id: 'tr-401' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json', 'X-Trace-Id': 'tr-401' },
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(api.exportAuditsBlob({ format: 'csv' })).rejects.toSatisfy(
+      (e: unknown) => isApiError(e) && e.status === 401 && e.traceId === 'tr-401',
+    )
+    await expect(
+      api.askStream(
+        { platform: 'github', owner: 'o', repo: 'r', number: '1', question: 'hi' },
+        { onFrame: () => {} },
+      ),
+    ).rejects.toSatisfy((e: unknown) => isApiError(e) && e.status === 401 && e.traceId === 'tr-401')
+    expect(onUnauth).toHaveBeenCalledTimes(2)
+    off()
   })
 })

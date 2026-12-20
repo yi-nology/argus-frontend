@@ -26,16 +26,24 @@ export default function RepoMap() {
   const repo = (params.get('repo') || '').trim()
   const hasCoords = Boolean(owner && repo)
 
-  const { data, loading, errorText, refresh } = useApi<[], ImpactSnapshot | null>(
+  const coordsKey = `${platform}/${owner}/${repo}`
+
+  const { data, loading, errorText, refresh } = useApi<
+    [],
+    { coordsKey: string; snapshot: ImpactSnapshot } | null
+  >(
     async () => {
       if (!hasCoords) return null
-      return api.getRepoMap({ platform, owner, repo })
+      const snapshot = await api.getRepoMap({ platform, owner, repo })
+      return { coordsKey, snapshot }
     },
-    { refreshDeps: [platform, owner, repo], errorFallback: '加载代码地图失败' },
+    { refreshDeps: [coordsKey, hasCoords], errorFallback: '加载代码地图失败' },
   )
 
+  const activeSnapshot = data && data.coordsKey === coordsKey ? data.snapshot : null
+
   const exportIR = async () => {
-    if (!hasCoords) return
+    if (!hasCoords || !activeSnapshot || loading) return
     setExporting(true)
     try {
       const { blob, filename } = await api.exportRepoMapIR({ platform, owner, repo })
@@ -90,7 +98,7 @@ export default function RepoMap() {
               type="primary"
               icon={<DownloadOutlined />}
               loading={exporting}
-              disabled={!data}
+              disabled={!activeSnapshot || loading}
               onClick={() => void exportIR()}
             >
               导出 Archify IR
@@ -123,7 +131,7 @@ export default function RepoMap() {
             </Button>
           }
         />
-      ) : !data ? (
+      ) : !activeSnapshot ? (
         <div style={{ textAlign: 'center', padding: t.space.huge + 'px 0' }}>
           <Spin size="large" />
           <div className="meta-sm" style={{ marginTop: t.space.md }}>
@@ -131,7 +139,7 @@ export default function RepoMap() {
           </div>
         </div>
       ) : (
-        <ImpactGraph snapshot={data} repoMode height={graphHeight} />
+        <ImpactGraph snapshot={activeSnapshot} repoMode height={graphHeight} />
       )}
     </div>
   )

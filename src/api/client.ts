@@ -892,55 +892,58 @@ export function errMsg(e: unknown, fallback: string): string {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 
-async function request<T>(
+function buildApiUrl(
   path: string,
-  opts: {
-    method?: string
-    body?: unknown
-    query?: Record<string, string | number | boolean | undefined | null>
-    timeoutMs?: number
-  } = {},
-): Promise<T> {
+  query?: Record<string, string | number | boolean | undefined | null>,
+): string {
   const url = new URL(API_BASE + path, window.location.origin)
-  if (opts.query) {
-    for (const [k, v] of Object.entries(opts.query)) {
+  if (query) {
+    for (const [k, v] of Object.entries(query)) {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
     }
   }
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  return url.toString()
+}
+
+function buildApiHeaders(hasBody: boolean, accept = 'application/json'): Record<string, string> {
+  const headers: Record<string, string> = { Accept: accept }
   const tok = getToken()
   if (tok) headers.Authorization = `Bearer ${tok}`
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (hasBody) headers['Content-Type'] = 'application/json'
+  return headers
+}
 
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(new DOMException('timeout', 'TimeoutError')), timeoutMs)
-  let res: Response
-  let text: string
+interface ApiEnvelopeLike {
+  code?: number
+  data?: unknown
+  message?: string
+  trace_id?: string
+}
+
+function parseJsonSafe(text: string): unknown {
+  if (!text) return null
   try {
-    res = await fetch(url.toString(), {
-      method: opts.method || 'GET',
-      headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      signal: ctrl.signal,
-    })
-    // 超时必须覆盖到 body 读完：只等 headers 的话，服务端发完头再停会永远挂住
-    text = await res.text()
-  } finally {
-    clearTimeout(timer)
-  }
-  let json: unknown = null
-  try {
-    json = text ? JSON.parse(text) : null
+    return JSON.parse(text)
   } catch {
-    /* 非 JSON */
+    return null
   }
-  const payload = json as {
-    code?: number
-    data?: unknown
-    message?: string
-    trace_id?: string
-  } | null
+}
+
+function extractApiErrorMessage(
+  json: unknown,
+  payload: ApiEnvelopeLike | null,
+  status: number,
+): string {
+  const errKey = (json as { error?: unknown } | null)?.error
+  return (
+    payload?.message ||
+    (typeof errKey === 'string' && errKey.trim() ? errKey.trim() : `HTTP ${status}`)
+  )
+}
+
+function parseApiEnvelope<T>(res: Response, text: string, path: string): T {
+  const json = parseJsonSafe(text)
+  const payload = json as ApiEnvelopeLike | null
   const traceId = payload?.trace_id || res.headers.get('X-Trace-Id') || undefined
   if (!res.ok) {
     if (
@@ -951,14 +954,12 @@ async function request<T>(
     ) {
       notifyUnauthorized()
     }
-    // 只信任结构化文案：envelope 的 message，或 `{error}` 形态 JSON 的 error 键
-    // （failJSON/respondJSON 会把它提到 message，但裸 JSON 形态仍要兜住）。
-    // 非 JSON 裸文本（网关倾倒/HTML/代理报文）一律不进用户可见文案。
-    const errKey = (json as { error?: unknown } | null)?.error
-    const msg =
-      payload?.message ||
-      (typeof errKey === 'string' && errKey.trim() ? errKey.trim() : `HTTP ${res.status}`)
-    throw new ApiError(res.status, payload?.code, msg, traceId)
+    throw new ApiError(
+      res.status,
+      payload?.code,
+      extractApiErrorMessage(json, payload, res.status),
+      traceId,
+    )
   }
   if (payload && typeof payload === 'object' && 'code' in payload && 'data' in payload) {
     if (payload.code !== 0 && payload.code !== 200) {
@@ -967,6 +968,40 @@ async function request<T>(
     return payload.data as T
   }
   return json as T
+}
+
+async function request<T>(
+  path: string,
+  opts: {
+    method?: string
+    body?: unknown
+    query?: Record<string, string | number | boolean | undefined | null>
+    timeoutMs?: number
+  } = {},
+): Promise<T> {
+  const url = buildApiUrl(path, opts.query)
+  const hasBody = opts.body !== undefined
+  const headers = buildApiHeaders(hasBody)
+  const ctrl = new AbortController()
+  const timer = setTimeout(
+    () => ctrl.abort(new DOMException('timeout', 'TimeoutError')),
+    opts.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+  )
+  let res: Response
+  let text: string
+  try {
+    res = await fetch(url, {
+      method: opts.method || 'GET',
+      headers,
+      body: hasBody ? JSON.stringify(opts.body) : undefined,
+      signal: ctrl.signal,
+    })
+    // 超时必须覆盖到 body 读完：只等 headers 的话，服务端发完头再停会永远挂住
+    text = await res.text()
+  } finally {
+    clearTimeout(timer)
+  }
+  return parseApiEnvelope<T>(res, text, path)
 }
 
 /** 拉取附件（Bearer 鉴权，令牌不进 URL），文件名优先取 Content-Disposition。 */
@@ -1789,6 +1824,79 @@ let sseActive = false
 // 服务端按 oekit/pkg/sse 游标回放补断线缺口（只补状态事件，delta 不回放）。
 let sseLastEventId = ''
 
+/**
+ * 通用 SSE 帧解析器（startSharedSSE 与 streamAsk 共用单源）：
+ * 支持 CRLF/LF 归一化、跨 chunk 拼接、多行 data: 合并与 id: 游标提取。
+ */
+export function createSseParser(onFrame: (frame: { id?: string; data: string }) => void): {
+  push: (chunk: string) => void
+  finish: () => void
+} {
+  let buf = ''
+  const drain = () => {
+    buf = buf.replace(/\r\n/g, '\n')
+    let idx = buf.indexOf('\n\n')
+    while (idx >= 0) {
+      const rawFrame = buf.slice(0, idx)
+      buf = buf.slice(idx + 2)
+      let id = ''
+      const dataLines: string[] = []
+      for (const line of rawFrame.split('\n')) {
+        if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trimStart())
+        } else if (line.startsWith('id:')) {
+          id = line.slice(3).trim()
+        }
+      }
+      const data = dataLines.join('\n').trim()
+      if (data) onFrame({ id: id || undefined, data })
+      idx = buf.indexOf('\n\n')
+    }
+  }
+  return {
+    push(chunk: string) {
+      buf += chunk
+      drain()
+    },
+    finish() {
+      if (buf.trim()) {
+        buf += '\n\n'
+        drain()
+      }
+    },
+  }
+}
+
+async function consumeSseStream(
+  body: ReadableStream<Uint8Array>,
+  onFrame: (frame: { id?: string; data: string }) => void,
+): Promise<void> {
+  const reader = body.getReader()
+  const dec = new TextDecoder()
+  const parser = createSseParser(onFrame)
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value?.length) parser.push(dec.decode(value, { stream: true }))
+    }
+    parser.push(dec.decode())
+    parser.finish()
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+function dispatchSseTaskEvent(frame: { id?: string; data: string }): void {
+  try {
+    const ev = JSON.parse(frame.data) as TaskEvent
+    if (frame.id) sseLastEventId = frame.id
+    for (const fn of sseListeners) fn(ev)
+  } catch {
+    /* 非 JSON 帧（保活等）忽略 */
+  }
+}
+
 function startSharedSSE(): void {
   if (sseActive) return
   sseActive = true
@@ -1797,8 +1905,7 @@ function startSharedSSE(): void {
 
   const connect = async () => {
     let retryMs = SSE_RETRY_INITIAL_MS
-    for (;;) {
-      if (!sseActive || ctrl.signal.aborted || sseListeners.size === 0) break
+    while (sseActive && !ctrl.signal.aborted && sseListeners.size > 0) {
       const tok = getToken()
       if (!tok) break
       try {
@@ -1815,36 +1922,10 @@ function startSharedSSE(): void {
           break
         }
         if (!res.ok || !res.body) throw new Error(`events ${res.status}`)
-        const reader = res.body.getReader()
-        const dec = new TextDecoder()
-        let buf = ''
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          if (value?.length) retryMs = SSE_RETRY_INITIAL_MS
-          buf += dec.decode(value, { stream: true })
-          let idx = buf.indexOf('\n\n')
-          while (idx >= 0) {
-            const frame = buf.slice(0, idx)
-            buf = buf.slice(idx + 2)
-            let data = ''
-            let frameId = ''
-            for (const line of frame.split('\n')) {
-              if (line.startsWith('data:')) data += line.slice(5).trim()
-              else if (line.startsWith('id:')) frameId = line.slice(3).trim()
-            }
-            if (data) {
-              try {
-                const ev = JSON.parse(data) as TaskEvent
-                if (frameId) sseLastEventId = frameId
-                for (const fn of sseListeners) fn(ev)
-              } catch {
-                /* 非 JSON 帧（保活等）忽略 */
-              }
-            }
-            idx = buf.indexOf('\n\n')
-          }
-        }
+        await consumeSseStream(res.body, (frame) => {
+          retryMs = SSE_RETRY_INITIAL_MS
+          dispatchSseTaskEvent(frame)
+        })
       } catch {
         /* abort / 网络中断：下方判断是否继续退避重连 */
       }
@@ -1947,13 +2028,7 @@ async function streamAsk(
     onFrame: (frame: AskStreamFrame) => void
   },
 ): Promise<void> {
-  const headers: Record<string, string> = {
-    Accept: 'text/event-stream',
-    'Content-Type': 'application/json',
-  }
-  const tok = getToken()
-  if (tok) headers.Authorization = `Bearer ${tok}`
-
+  const headers = buildApiHeaders(true, 'text/event-stream')
   const res = await fetch(`${API_BASE}/ask/stream`, {
     method: 'POST',
     headers,
@@ -1963,61 +2038,20 @@ async function streamAsk(
   const ct = (res.headers.get('content-type') || '').toLowerCase()
   if (!res.ok || !res.body || !ct.includes('text/event-stream')) {
     const text = await res.text().catch(() => '')
-    let msg = ''
-    let code: number | undefined
+    const json = parseJsonSafe(text)
+    const payloadObj = json as ApiEnvelopeLike | null
+    const msg = extractApiErrorMessage(json, payloadObj, res.status)
+    const rawFallback = text.trim()
+    const finalMsg =
+      msg || (rawFallback && !rawFallback.startsWith('<') ? rawFallback : `HTTP ${res.status}`)
+    throw new ApiError(res.status, payloadObj?.code, finalMsg)
+  }
+
+  await consumeSseStream(res.body, (frame) => {
     try {
-      const parsed = JSON.parse(text) as { code?: number; message?: string }
-      code = parsed?.code
-      msg = parsed?.message || ''
+      opts.onFrame(JSON.parse(frame.data) as AskStreamFrame)
     } catch {
-      const raw = text.trim()
-      if (raw && !raw.startsWith('<')) msg = raw
+      /* 非 JSON 帧（注释/保活等）忽略 */
     }
-    throw new ApiError(res.status, code, msg || `HTTP ${res.status}`)
-  }
-
-  const reader = res.body.getReader()
-  const dec = new TextDecoder()
-  let buf = ''
-  const flushFrames = () => {
-    buf = buf.replace(/\r\n/g, '\n')
-    let idx = buf.indexOf('\n\n')
-    while (idx >= 0) {
-      const rawFrame = buf.slice(0, idx)
-      buf = buf.slice(idx + 2)
-      const dataLines: string[] = []
-      for (const line of rawFrame.split('\n')) {
-        if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).trimStart())
-        }
-      }
-      const data = dataLines.join('\n').trim()
-      if (data) {
-        try {
-          opts.onFrame(JSON.parse(data) as AskStreamFrame)
-        } catch {
-          /* 非 JSON 帧（注释/保活等）忽略 */
-        }
-      }
-      idx = buf.indexOf('\n\n')
-    }
-  }
-
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value?.length) {
-        buf += dec.decode(value, { stream: true })
-        flushFrames()
-      }
-    }
-    buf += dec.decode()
-    if (buf.trim()) {
-      buf += '\n\n'
-      flushFrames()
-    }
-  } finally {
-    reader.releaseLock()
-  }
+  })
 }

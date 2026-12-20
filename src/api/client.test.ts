@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, errMsg, setToken, subscribeEvents, tsText } from './client'
+import { ApiError, createSseParser, errMsg, setToken, subscribeEvents, tsText } from './client'
 import { fmtTime } from '../constants/vocab'
 
 describe('client timestamp & error translation', () => {
@@ -88,6 +88,18 @@ describe('subscribeEvents SSE 游标接线', () => {
     await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBe(2), { timeout: 4000 })
     // 断线重连必须携带最后一条成功消费帧的游标；坏帧 id=5 不得顶掉好帧 id=6 的游标
     expect(calls[1]).toBe('6')
+  })
+
+  it('createSseParser 统一支持 CRLF/LF、跨分片、多行 data 与无尾分隔帧', () => {
+    const frames: Array<{ id?: string; data: string }> = []
+    const parser = createSseParser((f) => frames.push(f))
+    parser.push(': keepalive\r\n\r\nid: 10\r\ndata: hello\r\n')
+    parser.push('data: world\r\n\r\ndata: tail')
+    parser.finish()
+    expect(frames).toEqual([
+      { id: '10', data: 'hello\nworld' },
+      { id: undefined, data: 'tail' },
+    ])
   })
 
   it('401 停止重连并广播会话失效', async () => {

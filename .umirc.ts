@@ -48,6 +48,7 @@ export default defineConfig({
         { path: '/', redirect: '/dashboard' },
         { path: 'dashboard', component: '@/pages/Dashboard' },
         { path: 'quality', component: '@/pages/Quality' },
+        { path: 'cost', component: '@/pages/CostQuota' },
         { path: 'tasks', component: '@/pages/Tasks' },
         { path: 'tasks/:taskId', component: '@/pages/TaskDetail' },
         { path: 'tasks/:taskId/impact', component: '@/pages/TaskImpact' },

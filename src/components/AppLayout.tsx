@@ -3,6 +3,7 @@ import { Tag, Typography, Space, Button, Avatar, Dropdown, Drawer, Grid } from '
 import {
   ControlOutlined,
   BarChartOutlined,
+  AccountBookOutlined,
   RocketOutlined,
   SafetyCertificateOutlined,
   MergeCellsOutlined,
@@ -69,6 +70,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { key: '/dashboard', icon: <DashboardOutlined />, label: '总览', group: 'workspace' },
   { key: '/quality', icon: <BarChartOutlined />, label: '质量运营', group: 'workspace' },
+  { key: '/cost', icon: <AccountBookOutlined />, label: '成本与配额', group: 'workspace' },
   { key: '/tasks', icon: <RocketOutlined />, label: '审查任务', group: 'review' },
   { key: '/assistant', icon: <QuestionCircleOutlined />, label: '审查问答', group: 'review' },
   { key: '/agents', icon: <AppstoreOutlined />, label: '插件能力', group: 'review' },

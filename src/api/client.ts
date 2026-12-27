@@ -309,6 +309,66 @@ export interface UsageMonthly {
   reserved_repos: RepoTokenUsage[]
 }
 
+/** 成本与配额·仓库维度行（GET /usage/cost；三账 + 成本 + 预算参数）。 */
+export interface CostRepoRow {
+  platform: string
+  owner: string
+  repo: string
+  tasks: number
+  quota_tokens: number
+  real_tokens: number
+  reserved_tokens: number
+  cost_usd: number
+  calls: number
+  quota_budget: number
+  real_budget: number
+}
+
+/** 成本与配额·Bot 维度行（多 Bot 任务按 wf_step 成本权重分摊三账）。 */
+export interface CostBotRow {
+  slug: string
+  tasks: number
+  quota_tokens: number
+  real_tokens: number
+  reserved_tokens: number
+  cost_usd: number
+  calls: number
+}
+
+/** 成本与配额·工作流步骤维度行（wf_step 成本归因 + 三账分摊）。 */
+export interface CostStepRow {
+  workflow: string
+  workflow_version: number
+  step: string
+  bot: string
+  runs: number
+  completed: number
+  failed: number
+  skipped: number
+  duration_ms: number
+  step_tokens_used: number
+  step_cost_usd: number
+  quota_tokens: number
+  real_tokens: number
+  reserved_tokens: number
+  calls: number
+}
+
+/** GET /usage/cost（按仓库 / Bot / 工作流步骤展示成本与预算占用）。 */
+export interface UsageCost {
+  month: string
+  quota_budget: number
+  real_budget: number
+  quota_total: number
+  real_total: number
+  reserved_total: number
+  cost_usd: number
+  calls: number
+  repos: CostRepoRow[]
+  bots: CostBotRow[]
+  workflow_steps: CostStepRow[]
+}
+
 export interface GateCheck {
   code: string
   ok: boolean
@@ -1211,6 +1271,8 @@ export const api = {
   statsOverview: (query?: { days?: number; platform?: string; owner?: string; repo?: string }) =>
     request<StatsOverview>('/stats/overview', { query: query }),
   usageMonthly: () => request<UsageMonthly>('/usage/monthly'),
+  usageCost: (month?: string) =>
+    request<UsageCost>('/usage/cost', { query: month ? { month } : undefined }),
   /** 控制台下拉选项单源（platforms/kinds/statuses/repos；v8.7.0）。 */
   consoleOptions: () => request<ConsoleOptions>('/console/options'),
   /** 实例成员清单（admin；含 disabled 启停态）。 */
